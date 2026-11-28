@@ -46,6 +46,11 @@ add_subdirectory(third_party/a3-analysis a3-analysis EXCLUDE_FROM_ALL)
 target_link_libraries(my-app PRIVATE a3-analysis)
 ```
 
+A consumer that brings its own a3-mkv-format must carry it at `4528150` or newer. Older pins such as
+`ecdacf7` still have `TrackLayout::isFiveTrack` and a fixed-size `WriteRequest::stems`, and the
+analysis (`A3mkvInfo.cpp`) does not compile against them. For the same reason `tests/A3mkvFixture.h`
+resizes the `stems` vector before it fills it.
+
 The sources include JUCE module headers (`<juce_core/juce_core.h>`, `<juce_audio_formats/...>`,
 `<juce_dsp/...>`), not an app's `JuceHeader.h`, and spell out `juce::`. `a3-analysis` compiles with
 `-ffp-contract=off`, so the tempo and section numbers are the same on x86-64 and aarch64.
@@ -62,7 +67,8 @@ JOBS=2 ./test.sh                                                                
 
 The tests are StemDeck's tests of these files. `NiStemReader` tests make their fixtures with the
 `ffmpeg` program and skip without it; `NiStemReaderOnARealFile` runs only with
-`STEMDECK_NI_STEMS_FILE` set to a real `.stem.mp4`.
+`STEMDECK_NI_STEMS_FILE` set to a real `.stem.mp4`. That variable keeps its StemDeck name for
+compatibility.
 
 ## Licence
 

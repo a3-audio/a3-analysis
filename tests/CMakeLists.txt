@@ -37,8 +37,9 @@ target_include_directories(a3-analysis-tests PRIVATE
 target_link_libraries(a3-analysis-tests PRIVATE a3-analysis GTest::gtest GTest::gtest_main
     a3t)   # the full library: fixtures are written with it
 
-# Debian keeps upstream file times, so make cannot see that libgtest-dev was upgraded and links old
-# test objects against the new library (stemdeck#1). The stamp header holds a hash of the library
+# Imported from StemDeck, where the fault was found (a3-stemdeck issue 1): Debian keeps upstream file
+# times, so make cannot see that libgtest-dev was upgraded and links old test objects against the
+# new library. The stamp header holds a hash of the library
 # and gtest.h; every test object includes it, so a different googletest rebuilds them.
 get_target_property(gtest_include GTest::gtest INTERFACE_INCLUDE_DIRECTORIES)
 set(gtest_stamp_header ${CMAKE_CURRENT_BINARY_DIR}/gtest_stamp.h)
