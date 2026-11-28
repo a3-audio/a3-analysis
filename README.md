@@ -1,0 +1,69 @@
+# A³ Analysis
+
+The analysis code that StemDeck (`a3-stemdeck`) and the A³ Tunes preparation app both link: finding
+and decoding a stem set, tempo, bar phase and sections, the waveform columns, and the events file
+with its editable model. Everything that plays (decks, mixer, engine glue, UI, `BeatScheduler`,
+Pro DJ Link, waveform drawing) stays in StemDeck.
+
+Imported on 2026-11-28 from a3-stemdeck `865896c` (history stays in a3-stemdeck). The file names are
+StemDeck's and sit flat in `src/`, so `#include "Sections.h"`, `"StemSet.h"` and the rest compile
+unchanged.
+
+## What is in it
+
+| Part | Files |
+|---|---|
+| Stem set reading | `StemSet`, `StemReader`, `StemNames`, `A3mkvInfo`, `A3mkvStemReader`, `A3tAdapter`, `NiStems`, `NiStemInfo`, `NiStemReader`, `LibraryPath`, `FileLock` |
+| Tempo, bar, sections | `TempoAnalysis`, `BarPhase`, `SectionAnalysis`, `Sections`, `CachedGrid`, `GridEdit`, `AnalysisSteps.h`, `LibraryGrids`, `GridAction.h` |
+| Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
+| Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `SpatialLaw`, `Buses.h`, `EventScheduler` |
+
+## Targets
+
+| Target | What | Links |
+|---|---|---|
+| `a3-analysis` | all of `src/` (static) | the JUCE target, `a3t-read`, the gain laws, FFmpeg (libavformat, libavcodec, libavutil) |
+| `a3-analysis-juce` | standalone only: juce_core, juce_audio_basics, juce_audio_formats, juce_dsp | — |
+| `a3-analysis-laws` | a3-library's `Laws` and `PurestGain`, only when no `a3-engine-core` target exists | nothing (plain C++) |
+
+Submodules (initialise them one by one, never `--recursive`):
+
+- `third_party/a3-mkv-format`: the `.a3mkv` reader (`a3t-read`) and, for the test fixtures, the writer (`a3t`).
+- `third_party/a3-library`: only for `a3-engine/Laws.h` (`SpatialLaw`). Its own IEM submodule is not needed.
+
+### JUCE and the shared libraries: the consumer's
+
+A consumer creates its JUCE module library first (with at least juce_core, juce_audio_basics,
+juce_audio_formats and juce_dsp) and names it. If it already added a3-library (target
+`a3-engine-core`) or a3-mkv-format (target `a3t-read`), add those **before** this directory: the
+analysis then links the consumer's targets instead of building its own, so the program carries one
+copy of each.
+
+```cmake
+set(A3_ANALYSIS_ONLY ON)                         # no tests
+set(A3_ANALYSIS_JUCE_TARGET stemdeck-juce)       # the program's JUCE library target
+add_subdirectory(third_party/a3-analysis a3-analysis EXCLUDE_FROM_ALL)
+target_link_libraries(my-app PRIVATE a3-analysis)
+```
+
+The sources include JUCE module headers (`<juce_core/juce_core.h>`, `<juce_audio_formats/...>`,
+`<juce_dsp/...>`), not an app's `JuceHeader.h`, and spell out `juce::`. `a3-analysis` compiles with
+`-ffp-contract=off`, so the tempo and section numbers are the same on x86-64 and aarch64.
+
+## Build and test
+
+Needs JUCE 9 at `~/local/juce` (or `CMAKE_PREFIX_PATH`), FFmpeg's development libraries
+(libavformat, libavcodec, libavutil, libswresample for the writer), GoogleTest and the submodules:
+
+```sh
+git submodule update --init third_party/a3-mkv-format third_party/a3-library   # not --recursive
+JOBS=2 ./test.sh                                                                # build in build/, run ctest
+```
+
+The tests are StemDeck's tests of these files. `NiStemReader` tests make their fixtures with the
+`ffmpeg` program and skip without it; `NiStemReaderOnARealFile` runs only with
+`STEMDECK_NI_STEMS_FILE` set to a real `.stem.mp4`.
+
+## Licence
+
+REUSE-compliant: see `.reuse/dep5` and `LICENSES/`. Code GPL-3.0-or-later, this README CC0-1.0.

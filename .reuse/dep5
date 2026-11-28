@@ -1,0 +1,14 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: A3 Audio
+Upstream-Contact: A3 Audio <contact@a3-audio.com>
+Source: https://github.com/a3-audio/a3-analysis
+Comment: https://a3-audio.com
+X-A3-Uses: JUCE; AGPL-3.0-only OR LicenseRef-JUCE-9; https://juce.com
+
+Files: src/* tests/* CMakeLists.txt test.sh .gitignore .gitmodules
+Copyright: 2023-2026 Raphael Eismann and contributors
+License: GPL-3.0-or-later
+
+Files: README.md
+Copyright: 2026 Raphael Eismann and contributors
+License: CC0-1.0
