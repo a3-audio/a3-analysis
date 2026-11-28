@@ -10,7 +10,8 @@ A3mkvInfo readA3mkvInfo (const juce::File& file)
 
 	A3mkvInfo info;
 	info.status = opened.status;
-	info.fiveTrack = opened.layout.isFiveTrack;
+	// Still only five-track files until the deck plays fewer stems (a3t plan 3, Task 5).
+	info.fiveTrack = opened.layout.audioTracks == 1 + a3t::numStems;
 	info.title = opened.data.track.title.isNotEmpty() ? opened.data.track.title : file.getFileNameWithoutExtension();
 	info.artist = opened.data.track.artist;
 	if (opened.layout.sampleRate > 0)
