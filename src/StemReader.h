@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "StemSet.h"
 
 // A reader for one slot of a set: an NI Stems set's slot n is track n + 1 of

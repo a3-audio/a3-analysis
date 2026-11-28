@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "Sections.h"
 #include "StemSet.h"
 #include "TempoAnalysis.h"

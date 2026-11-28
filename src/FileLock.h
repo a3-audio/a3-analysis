@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
 
 // An exclusive lock between processes on a lock file (flock): let go on
 // release, on destruction, and with the process if it dies. Two objects in

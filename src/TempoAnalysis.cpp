@@ -3,6 +3,8 @@
 #include "Sections.h"
 #include "FileLock.h"
 
+#include <juce_dsp/juce_dsp.h>
+
 namespace
 {
 	constexpr double analysisRate = 11025.0;  // plenty for onsets, cheap to process

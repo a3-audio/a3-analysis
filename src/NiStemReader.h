@@ -1,6 +1,6 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <memory>
 
 // One audio track of an MP4 -- an NI Stems file's master (track 0) or stem
