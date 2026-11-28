@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Raphael Eismann
+# SPDX-License-Identifier: CC0-1.0
+build/
+build-*/

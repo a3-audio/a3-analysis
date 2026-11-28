@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: 2026 Raphael Eismann
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.22)
+project(a3-analysis VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Standalone only: a consumer's own compiler launcher already reaches this directory.
+find_program(CCACHE_PROGRAM ccache)
+if(PROJECT_IS_TOP_LEVEL AND CCACHE_PROGRAM)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${CMAKE_COMMAND}" -E env
+        "CCACHE_BASEDIR=${CMAKE_SOURCE_DIR}" "CCACHE_NOHASHDIR=true" "${CCACHE_PROGRAM}")
+endif()
+
+# A consumer (StemDeck, A³ Tunes) adds this directory with A3_ANALYSIS_ONLY=ON and names its own JUCE
+# module library in A3_ANALYSIS_JUCE_TARGET, so the analysis compiles against the one JUCE of the
+# program. That library must carry juce_core, juce_audio_basics, juce_audio_formats and juce_dsp.
+# Standalone, the library builds a JUCE library of its own for its tests.
+option(A3_ANALYSIS_ONLY "Only the library: no tests" OFF)
+set(A3_ANALYSIS_JUCE_TARGET "" CACHE STRING
+    "Existing JUCE module library target to build against (empty: build a3-analysis-juce)")
+
+set(A3_ANALYSIS_MKV_FORMAT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/a3-mkv-format)
+set(A3_ANALYSIS_LIBRARY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/a3-library)
+
+if(A3_ANALYSIS_JUCE_TARGET)
+    if(NOT TARGET ${A3_ANALYSIS_JUCE_TARGET})
+        message(FATAL_ERROR "A3_ANALYSIS_JUCE_TARGET names ${A3_ANALYSIS_JUCE_TARGET}, which is not a target: create it before add_subdirectory")
+    endif()
+    set(a3_analysis_juce ${A3_ANALYSIS_JUCE_TARGET})
+else()
+    find_package(JUCE CONFIG REQUIRED)
+    # JUCE's way for module code outside an app: a library of its own that carries the modules and
+    # their definitions. The modules are PRIVATE: a juce:: target hands its module .cpp files to every
+    # target that links it publicly, so each consumer would compile its own copy of JUCE.
+    add_library(a3-analysis-juce STATIC)
+    target_link_libraries(a3-analysis-juce
+        PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_dsp
+        juce::juce_recommended_config_flags)
+    target_compile_definitions(a3-analysis-juce PUBLIC JUCE_STANDALONE_APPLICATION=1
+        JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    target_compile_definitions(a3-analysis-juce INTERFACE $<TARGET_PROPERTY:a3-analysis-juce,COMPILE_DEFINITIONS>)
+    target_include_directories(a3-analysis-juce INTERFACE $<TARGET_PROPERTY:a3-analysis-juce,INCLUDE_DIRECTORIES>)
+    set(a3_analysis_juce a3-analysis-juce)
+endif()
+
+# The a3t reader (and, for the tests' fixtures, the writer). A consumer that already added
+# a3-mkv-format keeps its own: one a3t-read in the program.
+if(NOT TARGET a3t-read)
+    if(NOT EXISTS ${A3_ANALYSIS_MKV_FORMAT_DIR}/CMakeLists.txt)
+        message(FATAL_ERROR "third_party/a3-mkv-format is not initialised: git submodule update --init third_party/a3-mkv-format")
+    endif()
+    set(A3T_LIBRARY_ONLY ON)
+    set(A3T_JUCE_TARGET ${a3_analysis_juce})
+    add_subdirectory(${A3_ANALYSIS_MKV_FORMAT_DIR} a3-mkv-format EXCLUDE_FROM_ALL)
+endif()
+
+# SpatialLaw needs a3-library's gain laws (a3-engine/Laws.h) and nothing else of it. A consumer that
+# added a3-library first shares its a3-engine-core; otherwise the two files are compiled here, so
+# a3-library's IEM submodule never has to be initialised.
+if(TARGET a3-engine-core)
+    set(a3_analysis_laws a3-engine-core)
+else()
+    if(NOT EXISTS ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-engine/Laws.cpp)
+        message(FATAL_ERROR "third_party/a3-library is not initialised: git submodule update --init third_party/a3-library (not --recursive)")
+    endif()
+    add_library(a3-analysis-laws STATIC
+        ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-engine/Laws.cpp
+        ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-engine/PurestGain.cpp)
+    target_include_directories(a3-analysis-laws PUBLIC ${A3_ANALYSIS_LIBRARY_DIR}/src)
+    set(a3_analysis_laws a3-analysis-laws)
+endif()
+
+# NI Stems (.stem.mp4) are AAC or ALAC, which JUCE does not decode on Linux: FFmpeg's libraries.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(A3_ANALYSIS_LIBAV REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil)
+
+add_library(a3-analysis STATIC
+    src/A3mkvInfo.cpp
+    src/A3mkvStemReader.cpp
+    src/A3tAdapter.cpp
+    src/BarPhase.cpp
+    src/CachedGrid.cpp
+    src/EventScheduler.cpp
+    src/FileLock.cpp
+    src/GridEdit.cpp
+    src/LibraryGrids.cpp
+    src/LibraryPath.cpp
+    src/MotionLite.cpp
+    src/NiStemInfo.cpp
+    src/NiStemReader.cpp
+    src/NiStems.cpp
+    src/SectionAnalysis.cpp
+    src/Sections.cpp
+    src/SpatialLaw.cpp
+    src/StemEvents.cpp
+    src/StemEventsFile.cpp
+    src/StemNames.cpp
+    src/StemReader.cpp
+    src/StemSet.cpp
+    src/TempoAnalysis.cpp
+    src/TrackEvents.cpp)
+target_include_directories(a3-analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(a3-analysis PUBLIC ${a3_analysis_juce} a3t-read ${a3_analysis_laws}
+    PkgConfig::A3_ANALYSIS_LIBAV)
+# Round as x86-64 does on every machine (GCC on aarch64 fuses a*b+c by default): the tempo, bar and
+# section numbers then come out the same in StemDeck, in Tunes and on a Raspberry Pi.
+target_compile_options(a3-analysis PRIVATE -ffp-contract=off)
+if(TARGET juce::juce_recommended_config_flags)
+    target_link_libraries(a3-analysis PRIVATE juce::juce_recommended_config_flags)
+endif()
+
+if(A3_ANALYSIS_ONLY)
+    return()
+endif()
+
+enable_testing()
+add_subdirectory(tests)
