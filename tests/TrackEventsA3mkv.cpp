@@ -35,6 +35,17 @@ a3t::Event setpos (int stem, double beat, double azimuth, double elevation)
 	return e;
 }
 
+a3t::Event setwidth (int stem, double beat, double width, std::vector<a3t::WidthPoint> path = {})
+{
+	a3t::Event e;
+	e.type = a3t::EventType::setwidth;
+	e.stem = stem;
+	e.beat = beat;
+	e.width = width;
+	e.widthPath = std::move (path);
+	return e;
+}
+
 // An event of a type this StemDeck does not know (a later a3-tunes wrote it).
 a3t::Event unknownEvent()
 {
@@ -63,12 +74,28 @@ struct NoMotion
 {
 	std::vector<stemevents::Event> published;
 	std::vector<a3tadapter::PositionEvent> positions;
+	std::vector<a3tadapter::PathPoint> positionPool;
 	int positionPublishes = 0;
+	std::vector<a3tadapter::WidthEvent> widths;
+	std::vector<a3tadapter::WidthPoint> widthPool;
+	int widthPublishes = 0;
+
 	TrackEvents::Motion sink()
 	{
-		return { [this] { published.clear(); positions.clear(); },
+		return { [this] { published.clear(); positions.clear(); positionPool.clear(); widths.clear(); widthPool.clear(); },
 				 [this] (const std::vector<stemevents::Event>& e) { published = e; },
-				 [this] (const std::vector<a3tadapter::PositionEvent>& p) { positions = p; ++positionPublishes; } };
+				 [this] (const a3tadapter::PositionTable& p)
+				 {
+					 positions.assign (p.begin(), p.end());
+					 positionPool.assign (p.pool.begin(), p.pool.begin() + p.poolCount);
+					 ++positionPublishes;
+				 },
+				 [this] (const a3tadapter::WidthTable& w)
+				 {
+					 widths.assign (w.begin(), w.end());
+					 widthPool.assign (w.pool.begin(), w.pool.begin() + w.poolCount);
+					 ++widthPublishes;
+				 } };
 	}
 };
 
@@ -176,6 +203,76 @@ TEST_F (TrackEventsA3mkv, PositionsReachTheDecksMotion)
 
 	events.unload();
 	EXPECT_TRUE (motion.positions.empty()) << "newTrack takes them with the track";
+}
+
+// Format v1.5: a setpos's path reaches the deck with its points in the table's pool.
+TEST_F (TrackEventsA3mkv, PathsReachTheDecksMotion)
+{
+	auto moving = setpos (1, 16.0, 0.0, 10.0);
+	moving.path = { { 4.0, 90.0, 10.0 }, { 8.0, 170.0, 40.0 } };
+	events.load (track ({ moving }));
+
+	ASSERT_EQ (events.positions().size(), 1);
+	EXPECT_EQ (events.positions()[0].pathCount, 2);
+	ASSERT_EQ (motion.positionPool.size(), 2u);
+	EXPECT_DOUBLE_EQ (motion.positionPool[1].beat, 8.0);
+	EXPECT_FLOAT_EQ (motion.positionPool[1].azimuth, 170.0f);
+}
+
+TEST_F (TrackEventsA3mkv, LoadsWidthsFromTheFile)
+{
+	events.load (track ({ shot (0, 8.0), setwidth (2, 16.0, 300.0, { { 8.0, 45.0 } }) }));
+
+	ASSERT_EQ (events.widths().size(), 1);
+	EXPECT_EQ (events.widths()[0].stem, 2);
+	EXPECT_DOUBLE_EQ (events.widths()[0].beat, 16.0);
+	EXPECT_FLOAT_EQ (events.widths()[0].width, 300.0f);
+	EXPECT_EQ (events.widths()[0].pathCount, 1);
+	EXPECT_TRUE (events.positions().empty()) << "a width is not a position";
+}
+
+// The widths of the file, with its sidecar over it, reach the deck's motion on load,
+// beside the positions; a recorded shot leaves them; newTrack takes them.
+TEST_F (TrackEventsA3mkv, WidthsReachTheDecksMotion)
+{
+	const auto file = track ({ shot (0, 8.0), setwidth (1, 16.0, 300.0), setwidth (3, 4.0, 90.0) });
+	a3t::Sidecar sidecar;
+	sidecar.basedOnUuid = written.uuid;
+	sidecar.basedOnRevision = written.revision;
+	sidecar.events = std::vector<a3t::Event> { shot (2, 32.0), setwidth (1, 16.0, 120.0, { { 8.0, 45.0 } }) };
+	sidecarFor (file, sidecar);
+
+	events.load (file);
+	ASSERT_EQ (motion.widths.size(), 1u) << "the sidecar's list replaces the file's";
+	EXPECT_EQ (motion.widths[0].stem, 1);
+	EXPECT_DOUBLE_EQ (motion.widths[0].beat, 16.0);
+	EXPECT_FLOAT_EQ (motion.widths[0].width, 120.0f);
+	ASSERT_EQ (motion.widthPool.size(), 1u);
+	EXPECT_FLOAT_EQ (motion.widthPool[0].width, 45.0f);
+	EXPECT_EQ (motion.widthPublishes, 1);
+
+	recordAndFlush (press (0, 4.0));
+	EXPECT_EQ (motion.widths.size(), 1u) << "a shot edit keeps them";
+
+	events.unload();
+	EXPECT_TRUE (motion.widths.empty()) << "newTrack takes them with the track";
+	EXPECT_TRUE (events.widths().empty());
+}
+
+TEST_F (TrackEventsA3mkv, WidthEventsInTheFileSurviveASidecarSave)
+{
+	const auto file = track ({ shot (0, 8.0), setwidth (1, 16.0, 200.0, { { 4.0, 30.0 } }) });
+	events.load (file);
+	recordAndFlush (press (3, 24.0));
+
+	const auto sidecar = sidecarOf (file);
+	ASSERT_TRUE (sidecar.events.has_value());
+	const auto kept = std::find_if (sidecar.events->begin(), sidecar.events->end(),
+									[] (const a3t::Event& e) { return e.type == a3t::EventType::setwidth; });
+	ASSERT_NE (kept, sidecar.events->end());
+	EXPECT_DOUBLE_EQ (kept->width, 200.0);
+	ASSERT_EQ (kept->widthPath.size(), 1u);
+	EXPECT_DOUBLE_EQ (kept->widthPath[0].width, 30.0);
 }
 
 TEST_F (TrackEventsA3mkv, RecordedShotGoesToTheSidecarNotTheFile)
@@ -291,6 +388,7 @@ TEST_F (TrackEventsA3mkv, DamagedFilePlaysPlainAndIsNeverWritten)
 	EXPECT_EQ (events.status(), stemevents::Status::damaged);
 	EXPECT_TRUE (events.list().events().empty());
 	EXPECT_TRUE (events.positions().empty());
+	EXPECT_TRUE (events.widths().empty());
 	EXPECT_FALSE (events.grid().has_value());
 	recordAndFlush (press (1, 4.0));
 	EXPECT_FALSE (a3t::sidecarFileFor (file).existsAsFile());

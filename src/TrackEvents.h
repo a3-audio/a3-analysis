@@ -10,6 +10,7 @@
 #include <juce_core/juce_core.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -33,14 +34,15 @@ class TrackEvents
 {
 public:
 	// Where the events go: the deck's motion. newTrack always comes before the
-	// new track's setEvents and setPositions (DeckMotion.h says why). The
-	// positions go once per load, an empty list for a set that is not an .a3mkv:
-	// the rig never edits them (plan 2, D5).
+	// new track's setEvents, setPositions and setWidths (DeckMotion.h says why). The
+	// positions and widths go once per load, each as one table (events with their
+	// paths), empty for a set that is not an .a3mkv: the rig never edits them (plan 2, D5).
 	struct Motion
 	{
 		std::function<void()> newTrack;
 		std::function<void (const std::vector<stemevents::Event>&)> setEvents;
-		std::function<void (const std::vector<a3tadapter::PositionEvent>&)> setPositions;
+		std::function<void (const a3tadapter::PositionTable&)> setPositions;
+		std::function<void (const a3tadapter::WidthTable&)> setWidths;
 	};
 
 	enum class Record { added, occupied, full, notRecording, noGrid };
@@ -75,8 +77,10 @@ public:
 	const juce::File& file() const { return eventsFile; }
 
 	// What only an .a3mkv carries; empty for any other set.
-	// The home-pose changes (setpos / resetpos), played by the deck's motion.
-	const std::vector<a3tadapter::PositionEvent>& positions() const { return positionList; }
+	// The home-pose changes (setpos / resetpos) and width changes (setwidth / resetwidth),
+	// with their paths, played by the deck's motion.
+	const a3tadapter::PositionTable& positions() const { return *positionTable; }
+	const a3tadapter::WidthTable& widths() const { return *widthTable; }
 	// The file's grid (the sidecar's correction over it); none without a usable one.
 	std::optional<CachedGrid::Entry> grid() const;
 	// An .a3mkv's damaged or newer sidecar is what status() reports, while the
@@ -119,6 +123,8 @@ private:
 	};
 
 	void publish();
+	void clearHomes();
+	void publishHomes();
 	void changed (double nowSeconds);
 	void markDirty (double nowSeconds);
 	void save();
@@ -135,5 +141,7 @@ private:
 	bool saveFailed = false;
 	double changedAt = 0.0;
 	std::optional<A3mkv> a3mkv;
-	std::vector<a3tadapter::PositionEvent> positionList;
+	// On the heap: about 0.28 MB each, made once with the TrackEvents.
+	std::unique_ptr<a3tadapter::PositionTable> positionTable = std::make_unique<a3tadapter::PositionTable>();
+	std::unique_ptr<a3tadapter::WidthTable> widthTable = std::make_unique<a3tadapter::WidthTable>();
 };

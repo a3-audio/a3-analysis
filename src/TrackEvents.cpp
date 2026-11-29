@@ -79,7 +79,7 @@ void TrackEvents::load (const juce::File& firstStemFile)
 {
 	flush();
 	a3mkv.reset();
-	positionList.clear();
+	clearHomes();
 	events = {};
 	saveFailed = false;
 	if (isA3mkv (firstStemFile))
@@ -95,7 +95,7 @@ void TrackEvents::load (const juce::File& firstStemFile)
 	}
 	motion.newTrack();
 	publish();
-	motion.setPositions (positionList);
+	publishHomes();
 }
 
 void TrackEvents::unload()
@@ -104,10 +104,22 @@ void TrackEvents::unload()
 	eventsFile = juce::File();
 	events = {};
 	a3mkv.reset();
-	positionList.clear();
+	clearHomes();
 	loadedStatus = stemevents::Status::none;
 	saveFailed = false;
 	motion.newTrack();
+}
+
+void TrackEvents::clearHomes()
+{
+	positionTable->clear();
+	widthTable->clear();
+}
+
+void TrackEvents::publishHomes()
+{
+	motion.setPositions (*positionTable);
+	motion.setWidths (*widthTable);
 }
 
 TrackEvents::Record TrackEvents::record (const std::optional<stemevents::Event>& event, double nowSeconds)
@@ -248,7 +260,8 @@ void TrackEvents::loadA3mkv (const juce::File& track)
 
 	for (const auto& shot : a3tadapter::shotsFrom (loaded.data.events))
 		events.add (shot);
-	positionList = a3tadapter::positionsFrom (loaded.data.events);
+	a3tadapter::positionsFrom (loaded.data.events, *positionTable);
+	a3tadapter::widthsFrom (loaded.data.events, *widthTable);
 	a3mkv = std::move (loaded);
 }
 
