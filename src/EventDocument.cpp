@@ -98,6 +98,16 @@ EventDocument::EventDocument(std::vector<a3t::Event> sortedEvents) : list(std::m
 {
 }
 
+void EventDocument::setKindRule(KindRule rule)
+{
+    kindRule.rule = std::move(rule);
+}
+
+std::string EventDocument::kindProblem(a3t::EventType type) const
+{
+    return kindRule.rule ? kindRule.rule(type) : std::string();
+}
+
 int EventDocument::select(int index)
 {
     selection = index >= 0 && index < (int)list.size() ? index : -1;
@@ -106,6 +116,8 @@ int EventDocument::select(int index)
 
 std::string EventDocument::problemWith(const a3t::Event& event, int ignoreIndex) const
 {
+    if (auto problem = kindProblem(event.type); !problem.empty())
+        return problem;
     if (event.stem < 0 || event.stem >= a3t::numStems)
         return "a deck has stems 1 to " + std::to_string(a3t::numStems);
     if (!std::isfinite(event.beat))
@@ -344,6 +356,12 @@ EventDocument::Edit EventDocument::deckReplace(int index, a3t::Event updated, Ru
 EventDocument::Placed EventDocument::add(a3t::Event event, Rules rules)
 {
     Placed placed;
+    if (auto problem = kindProblem(event.type); !problem.empty())
+    {
+        placed.result = Add::invalid;
+        placed.error = std::move(problem);
+        return placed;
+    }
     if (indexAt(event.stem, event.beat, event.type) >= 0)
     {
         placed.result = Add::occupied;

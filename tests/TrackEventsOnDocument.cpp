@@ -167,7 +167,7 @@ TEST_F(TrackEventsOnDocument, PositionsAndWidthsReachTheMotionAfterAnEdit)
     EXPECT_EQ(motion.positionPublishes, 2);
     EXPECT_EQ(motion.widthPublishes, 2) << "the pair goes together";
     EXPECT_EQ(motion.calls, (std::vector<std::string>{"setEvents", "setPositions", "setWidths"}));
-    EXPECT_TRUE(events.hasUnsaved()) << "changed in memory (the sidecar does not carry it yet: Task 6.2)";
+    EXPECT_TRUE(events.hasUnsaved()) << "changed in memory, saved a second later";
     ASSERT_EQ(events.list().events().size(), 1u) << "the shots are untouched";
 
     const auto width = indexOf(a3t::EventType::setwidth);

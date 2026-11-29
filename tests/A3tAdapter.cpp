@@ -705,3 +705,34 @@ TEST (A3tAdapter, TablesWithBuffersKeepTheLaterOfOneSlot)
 	EXPECT_EQ ((*table)[0].stem, 1);
 	EXPECT_FLOAT_EQ ((*table)[1].azimuth, 30.0f);
 }
+
+// A document's events as they are written: a shot carries only a shot's fields, every other kind
+// stays whole, paths included, and the result is sorted; nothing is dropped for a cap.
+TEST (A3tAdapter, ADocumentIsWrittenWithEveryKindAndItsPaths)
+{
+	auto odd = shot (2, 4.0);
+	odd.azimuth = 30.0;
+	odd.raw = juce::JSON::parse (R"({"type":"shot"})");
+	auto pos = position (1, 2.0, 10.0, 20.0);
+	pos.path = { { 1.0, 30.0, 40.0 } };
+	a3t::Event width;
+	width.type = a3t::EventType::setwidth;
+	width.stem = 0;
+	width.beat = 8.0;
+	width.width = 90.0;
+	width.widthPath = { { 2.0, 45.0 } };
+	const auto other = unknownEvent (3, 1.0);
+
+	const auto out = toA3t (std::vector<a3t::Event> { width, odd, pos, other });
+	ASSERT_EQ (out.size(), 4u);
+	EXPECT_EQ (out[0], other);
+	EXPECT_EQ (out[1], pos);
+	EXPECT_EQ (out[2], toA3tShot (shotAsIs (odd)));
+	EXPECT_DOUBLE_EQ (out[2].azimuth, 0.0);
+	EXPECT_EQ (out[3], width);
+
+	std::vector<a3t::Event> many;
+	for (int i = 0; i < a3t::maxEvents + 3; ++i)
+		many.push_back (shot (i % 4, (double) (i / 4)));
+	EXPECT_EQ (toA3t (many).size(), many.size());
+}

@@ -100,6 +100,7 @@ add_library(a3-analysis STATIC
     src/EventDocument.cpp
     src/EventMarkers.cpp
     src/EventPublisher.cpp
+    src/EventSaveTarget.cpp
     src/EventScheduler.cpp
     src/FileLock.cpp
     src/GridEdit.cpp

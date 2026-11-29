@@ -10,6 +10,7 @@
 #include <a3t/Events.h>
 
 #include <deque>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -39,7 +40,8 @@ public:
     // and what problemWith would refuse.
     enum class Rules { deck, format };
 
-    // EventList::Add, plus invalid: refused by Rules::format on the event's values.
+    // EventList::Add, plus invalid: refused by Rules::format on the event's values, or (under both
+    // rules) a kind the kind rule refuses.
     enum class Add { added, occupied, full, invalid };
 
     struct Placed
@@ -134,6 +136,13 @@ public:
     void addListener(Listener*);
     void removeListener(Listener*);
 
+    // Which kinds the document may hold, from where its events are kept (EventSaveTarget::cannotKeep):
+    // why an event of a type cannot be kept, empty when it can. An insert, a replace or an add of a
+    // kind it names is refused with that reason (under both rules); none set: every kind. Events
+    // already held are not checked. Like the listeners, the rule is not copied with the document.
+    using KindRule = std::function<std::string(a3t::EventType)>;
+    void setKindRule(KindRule);
+
     // Why the format or StemDeck would refuse `event` in this document (beside the event at
     // `ignoreIndex`, the one it replaces); empty when it fits.
     std::string problemWith(const a3t::Event& event, int ignoreIndex = -1) const;
@@ -147,6 +156,7 @@ private:
     };
 
     bool validIndex(int index) const;
+    std::string kindProblem(a3t::EventType) const;
     static Edit refused(std::string why);
     Edit insertUnchecked(a3t::Event);
     Edit replaceUnchecked(int index, a3t::Event);
@@ -174,8 +184,20 @@ private:
         std::vector<Listener*> listeners;
     };
 
+    // Not copied with the document (see setKindRule).
+    class KindRuleSlot
+    {
+    public:
+        KindRuleSlot() = default;
+        KindRuleSlot(const KindRuleSlot&) {}
+        KindRuleSlot& operator=(const KindRuleSlot&) { return *this; }
+
+        KindRule rule;
+    };
+
     std::vector<a3t::Event> list;
     ListenerList listeners;
+    KindRuleSlot kindRule;
     int selection = -1;
     long long state = 0, savedState = 0, nextState = 1;
     std::deque<Step> history;

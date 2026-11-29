@@ -322,6 +322,16 @@ namespace a3tadapter
 		return result;
 	}
 
+	std::vector<a3t::Event> toA3t (const std::vector<a3t::Event>& documentEvents)
+	{
+		std::vector<a3t::Event> result;
+		result.reserve (documentEvents.size());
+		for (const auto& e : documentEvents)
+			result.push_back (e.type == a3t::EventType::shot ? a3tShotOf (shotAsIs (e)) : e);
+		a3t::sortEvents (result);
+		return result;
+	}
+
 	std::optional<CachedGrid::Entry> gridFrom (const a3t::Analysis& analysis)
 	{
 		if (! analysis.grid)

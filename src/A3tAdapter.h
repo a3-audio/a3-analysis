@@ -58,6 +58,10 @@ namespace a3tadapter
 
 	// `shots` as a3t shots, plus every non-shot event of `keepOthersFrom` unchanged.
 	std::vector<a3t::Event> toA3t (const stemevents::EventList& shots, const std::vector<a3t::Event>& keepOthersFrom);
+	// A document's events as they are written (eventsave::prepare): a shot as the deck's list holds it
+	// (shotAsIs, then toA3tShot: what a shot does not carry is dropped), every other kind as it is,
+	// paths included; sorted. Nothing is dropped for a cap: the caller checks the caps.
+	std::vector<a3t::Event> toA3t (const std::vector<a3t::Event>& documentEvents);
 
 	// None without a grid, or with one outside what a track can be: a bpm outside
 	// 20..400, or a first beat not within a day of the start (NaN included).

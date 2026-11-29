@@ -117,6 +117,97 @@ std::uint64_t fingerprintOf (const a3tadapter::PathTable<Event, Point>& table)
 }
 }
 
+// The v1 events file beside loose stems: StemDeck's own format, shots only.
+class TrackEvents::V1FileTarget : public EventSaveTarget
+{
+public:
+	explicit V1FileTarget (juce::File f) : file (std::move (f)) {}
+
+	std::string cannotKeep (a3t::EventType type) const override
+	{
+		if (type == a3t::EventType::shot)
+			return {};
+		return "positions and widths need an .a3mkv: this set's events file keeps shots only";
+	}
+
+	// The shots exactly as the deck's list holds them (appended in order, never re-added).
+	bool write (const std::vector<a3t::Event>& events) override
+	{
+		shots.clear();
+		for (const auto& e : events)
+			shots.appendInOrder (a3tadapter::shotAsIs (e));
+		return stemevents::save (file, shots);
+	}
+
+private:
+	juce::File file;
+	stemevents::EventList shots;
+};
+
+// The sidecar as it is on disk now, with only what changed here replaced: the rig's other changes
+// (rating, cues, ...) and keys of a newer version stay. Its events section, once the events
+// changed, is the whole list handed over: every kind, paths included.
+class TrackEvents::SidecarTarget : public EventSaveTarget
+{
+public:
+	explicit SidecarTarget (TrackEvents& t) : owner (t) {}
+
+	std::string cannotKeep (a3t::EventType) const override { return {}; }
+
+	bool write (const std::vector<a3t::Event>& events) override
+	{
+		auto& track = *owner.a3mkv;
+		const auto& file = owner.eventsFile;
+		if (! track.writable)
+			return false;
+		const auto existing = a3t::loadSidecar (file);
+		if (existing.status == a3t::Status::damaged || existing.status == a3t::Status::newer)
+			return false;
+		if (existing.status == a3t::Status::ok && ! a3t::belongsTo (existing.sidecar, track.data))
+			return false;
+		// A sibling set may have written its v1 file since the load.
+		if (v1OnDisk (existing) && siblingOwning (track.file, file) != juce::File())
+			return false;
+
+		auto sidecar = existing.status == a3t::Status::ok ? existing.sidecar : a3t::Sidecar {};
+		sidecar.version = a3t::sidecarVersion;
+		// A sidecar begun on an older revision keeps it: the merge then sees that the file changed too.
+		if (sidecar.basedOnUuid.isEmpty())
+		{
+			sidecar.basedOnUuid = track.data.uuid;
+			sidecar.basedOnRevision = track.data.revision;
+		}
+
+		// Over a v1 file the events are always written: its shots-only list would
+		// otherwise hide the file's positions on the next load.
+		if (track.eventsChanged || v1OnDisk (existing))
+		{
+			if (events == track.fileEvents)
+				sidecar.events.reset();
+			else
+				sidecar.events = events;
+		}
+
+		if (track.gridChanged)
+		{
+			auto analysis = sidecar.analysis.value_or (a3t::Analysis {});
+			if (track.correction)
+				analysis.grid = a3tadapter::analysisWithGrid (track.data.analysis, *track.correction).grid;
+			else
+				analysis.grid.reset();
+			if (emptyAnalysis (analysis))
+				sidecar.analysis.reset();
+			else
+				sidecar.analysis = analysis;
+		}
+
+		return a3t::saveSidecar (file, sidecar);
+	}
+
+private:
+	TrackEvents& owner;
+};
+
 // The publisher publishes once as it is made: silent, no track yet.
 TrackEvents::TrackEvents (Motion m)
 	: motion (std::move (m)),
@@ -125,6 +216,8 @@ TrackEvents::TrackEvents (Motion m)
 						[this] (const a3tadapter::WidthTable& table) { homesPublished (*publishedPositions, table); } })
 {
 	silent = false;
+	// Assigning a new document keeps this rule (EventDocument::setKindRule).
+	doc.setKindRule ([this] (a3t::EventType type) { return cannotKeep (type); });
 }
 
 TrackEvents::~TrackEvents()
@@ -136,7 +229,9 @@ void TrackEvents::load (const juce::File& firstStemFile)
 {
 	flush();
 	a3mkv.reset();
+	target.reset();
 	saveFailed = false;
+	saveProblem.clear();
 	stemevents::EventList shots;
 	if (isA3mkv (firstStemFile))
 	{
@@ -145,6 +240,7 @@ void TrackEvents::load (const juce::File& firstStemFile)
 	else
 	{
 		eventsFile = stemevents::fileFor (firstStemFile);
+		target = std::make_unique<V1FileTarget> (eventsFile);
 		auto loaded = stemevents::load (eventsFile);
 		shots = std::move (loaded.list);
 		loadedStatus = loaded.status;
@@ -159,8 +255,10 @@ void TrackEvents::unload()
 	flush();
 	eventsFile = juce::File();
 	a3mkv.reset();
+	target.reset();
 	loadedStatus = stemevents::Status::none;
 	saveFailed = false;
+	saveProblem.clear();
 	silent = true;
 	startDocument ({}, {});
 	silent = false;
@@ -266,6 +364,11 @@ bool TrackEvents::redo (double nowSeconds)
 	return true;
 }
 
+std::string TrackEvents::cannotKeep (a3t::EventType type) const
+{
+	return target ? target->cannotKeep (type) : std::string();
+}
+
 bool TrackEvents::canUndo() const { return doc.canUndo(); }
 bool TrackEvents::canRedo() const { return doc.canRedo(); }
 
@@ -296,6 +399,8 @@ std::optional<juce::String> TrackEvents::note (bool hasGrid) const
 
 	if (! hasGrid)
 		return juce::String ("no grid");
+	if (saveFailed && ! saveProblem.empty())
+		return "events not saved: " + juce::String (saveProblem);
 	if (saveFailed)
 		return juce::String ("events not saved");
 	return std::nullopt;
@@ -317,23 +422,24 @@ void TrackEvents::markDirty (double nowSeconds)
 
 // A file loaded damaged or newer is never written: it may be a hand-edited or
 // prepared file with one typo, or one a later StemDeck still understands. The
-// events stay in memory for this track only.
+// events stay in memory for this track only. Everything else goes through the one
+// save path into this track's target.
 void TrackEvents::save()
 {
 	dirty = false;
-	if (eventsFile == juce::File())
+	saveProblem.clear();
+	if (eventsFile == juce::File() || ! target)
 		return;
 	if (loadedStatus == stemevents::Status::damaged || loadedStatus == stemevents::Status::newer)
 	{
 		saveFailed = true;
 		return;
 	}
-	if (a3mkv)
-	{
-		saveFailed = ! a3mkv->writable || ! saveSidecar();
-		return;
-	}
-	saveFailed = ! stemevents::save (eventsFile, events);
+	const auto saved = eventsave::save (doc.events(), *target);
+	saveFailed = ! saved.written;
+	saveProblem = saved.problem;
+	if (saved.written)
+		doc.markSaved();
 }
 
 //==============================================================================
@@ -378,6 +484,7 @@ void TrackEvents::loadA3mkv (const juce::File& track, stemevents::EventList& sho
 	// Positions and widths come into the document with every other event (startDocument).
 	a3tadapter::shotsFrom (loaded.data.events, shots);
 	a3mkv = std::move (loaded);
+	target = std::make_unique<SidecarTarget> (*this);
 }
 
 // A correction (here or in the sidecar) that fails the plausible-range guard
@@ -446,56 +553,6 @@ std::optional<CachedGrid::Entry> TrackEvents::gridOf (const juce::File& firstSte
 bool TrackEvents::sidecarAtFault() const
 {
 	return a3mkv && (a3mkv->sidecarStatus == a3t::Status::damaged || a3mkv->sidecarStatus == a3t::Status::newer);
-}
-
-// The sidecar as it is on disk now, with only what changed here replaced: the
-// rig's other changes (rating, cues, ...) and keys of a newer version stay.
-bool TrackEvents::saveSidecar()
-{
-	auto& track = *a3mkv;
-	const auto existing = a3t::loadSidecar (eventsFile);
-	if (existing.status == a3t::Status::damaged || existing.status == a3t::Status::newer)
-		return false;
-	if (existing.status == a3t::Status::ok && ! a3t::belongsTo (existing.sidecar, track.data))
-		return false;
-	// A sibling set may have written its v1 file since the load.
-	if (v1OnDisk (existing) && siblingOwning (track.file, eventsFile) != juce::File())
-		return false;
-
-	auto sidecar = existing.status == a3t::Status::ok ? existing.sidecar : a3t::Sidecar {};
-	sidecar.version = a3t::sidecarVersion;
-	// A sidecar begun on an older revision keeps it: the merge then sees that the file changed too.
-	if (sidecar.basedOnUuid.isEmpty())
-	{
-		sidecar.basedOnUuid = track.data.uuid;
-		sidecar.basedOnRevision = track.data.revision;
-	}
-
-	// Over a v1 file the events are always written: its shots-only list would
-	// otherwise hide the file's positions on the next load.
-	if (track.eventsChanged || v1OnDisk (existing))
-	{
-		const auto list = a3tadapter::toA3t (events, track.data.events);
-		if (list == track.fileEvents)
-			sidecar.events.reset();
-		else
-			sidecar.events = list;
-	}
-
-	if (track.gridChanged)
-	{
-		auto analysis = sidecar.analysis.value_or (a3t::Analysis {});
-		if (track.correction)
-			analysis.grid = a3tadapter::analysisWithGrid (track.data.analysis, *track.correction).grid;
-		else
-			analysis.grid.reset();
-		if (emptyAnalysis (analysis))
-			sidecar.analysis.reset();
-		else
-			sidecar.analysis = analysis;
-	}
-
-	return a3t::saveSidecar (eventsFile, sidecar);
 }
 
 // An .a3mkv's sidecar that is not this track's to write. The file's own events

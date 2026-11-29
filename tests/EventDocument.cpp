@@ -175,3 +175,28 @@ TEST(EventDocument, AnEmptyDocumentSelectsNothing)
     EXPECT_EQ(doc.selected(), -1);
     EXPECT_FALSE(doc.eraseEvent(0).ok());
 }
+
+// Where the events are kept may not carry every kind (StemDeck's v1 events file keeps shots only):
+// the document refuses the rest with the target's reason, and a copy starts without the rule.
+TEST(EventDocument, AKindRuleRefusesWhatTheTargetCannotKeep)
+{
+    EventDocument doc({shot(0, 4.0)});
+    const std::string why = "shots only";
+    doc.setKindRule([why](a3t::EventType type) { return type == a3t::EventType::shot ? std::string() : why; });
+
+    EXPECT_EQ(doc.insertEvent(setpos(1, 4.0)).error, why);
+    EXPECT_EQ(doc.replaceEvent(0, setpos(0, 4.0)).error, why);
+    EXPECT_EQ(doc.problemWith(setpos(2, 8.0)), why);
+    const auto placed = doc.add(setpos(1, 8.0));
+    EXPECT_EQ(placed.result, EventDocument::Add::invalid) << "under the deck's rules too";
+    EXPECT_EQ(placed.error, why);
+    EXPECT_FALSE(doc.dirty());
+    EXPECT_FALSE(doc.canUndo());
+    EXPECT_TRUE(doc.insertEvent(shot(1, 4.0)).ok());
+    EXPECT_EQ(doc.add(shot(2, 4.0)).result, EventDocument::Add::added);
+
+    EventDocument copy(doc);
+    EXPECT_TRUE(copy.insertEvent(setpos(1, 4.0)).ok()) << "the rule is not copied";
+    doc = EventDocument({});
+    EXPECT_EQ(doc.insertEvent(setpos(1, 4.0)).error, why) << "and assigning keeps the document's own";
+}

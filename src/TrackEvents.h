@@ -5,6 +5,7 @@
 #include "A3tAdapter.h"
 #include "EventDocument.h"
 #include "EventPublisher.h"
+#include "EventSaveTarget.h"
 #include "StemEventsFile.h"
 
 #include <a3t/Json.h>   // a3t::Status
@@ -15,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 // The events of the track a deck holds: loaded from the file beside its first
@@ -39,10 +41,16 @@
 // list(): the document's shots as StemDeck's EventList, rebuilt after each change. An
 // EventPublisher hands the document to the motion.
 //
-// NOT YET SAVED (plan 11 Task 6.2): positions and widths edited in memory (changeDocument, or an
-// undo of such an edit) reach the motion and mark the track unsaved, but the save still writes
-// what it wrote before the document: a v1 events file the shots, an .a3mkv's sidecar the shots
-// over the non-shot events as they were loaded. A position or width edit is lost on the next load.
+// What is saved is the document, every kind with its paths, through one code path
+// (eventsave::save: a3tadapter::toA3t, checked against what a3t's capped reader reads back whole)
+// into one of two targets (EventSaveTarget): an .a3mkv's sidecar, whose events section is then the
+// whole list, or the v1 events file beside loose stems. A v1 file keeps shots only: for such a set
+// the document refuses a position or a width with cannotKeep's reason, so nothing is edited that
+// could not be kept. A list the reader would not read back whole is not written; the note says so.
+//
+// An a3t older than format v1.5 that rewrites such a sidecar (merge, add, rewriteMetadata) keeps
+// setwidth/resetwidth as unknown events but writes every setpos back without its path: the paths
+// are lost. The rig's a3t is updated with the packages; Tunes reads the sidecar with v1.5 or later.
 class TrackEvents
 {
 public:
@@ -89,12 +97,18 @@ public:
 	// last call that changed something or said it did, not from the document's dirty().
 	bool saveIfDue (double nowSeconds);
 	void flush();
+	// From a change (of any kind) until the next save, which writes all of it; a refused edit marks
+	// nothing. A failed save does not retry: it clears this and the note says so.
 	bool hasUnsaved() const { return dirty; }
 
 	// Every kind of event of the track, as edited in memory.
 	const EventDocument& document() const;
 	// An edit of any kind (a position, a width, ...); `edit` returns whether it changed the document.
 	bool changeDocument (const std::function<bool (EventDocument&)>& edit, double nowSeconds);
+
+	// Why this track's events file cannot keep an event of `type` (a set that is not an .a3mkv keeps
+	// shots only); empty when it can, and with no track. The document refuses such an edit with it.
+	std::string cannotKeep (a3t::EventType) const;
 
 	// One step per accepted record, change or document change; cleared by load and unload.
 	bool undo (double nowSeconds);
@@ -161,8 +175,12 @@ private:
 	void markDirty (double nowSeconds);
 	void save();
 	void loadA3mkv (const juce::File& track, stemevents::EventList& shots);
-	bool saveSidecar();
 	std::optional<juce::String> a3mkvNote() const;
+
+	// The two places TrackEvents keeps events (EventSaveTarget): the v1 file beside loose stems
+	// (shots only) and an .a3mkv's sidecar.
+	class V1FileTarget;
+	class SidecarTarget;
 
 	Motion motion;
 	juce::File eventsFile;
@@ -173,8 +191,11 @@ private:
 	bool recording = false;
 	bool dirty = false;
 	bool saveFailed = false;
+	std::string saveProblem;   // why the last save wrote nothing, when the list itself was the reason
 	double changedAt = 0.0;
 	std::optional<A3mkv> a3mkv;
+	// Where this track's events are kept; none without a track. The document's kind rule asks it.
+	std::unique_ptr<EventSaveTarget> target;
 	// The motion hears nothing while true: the publisher's first publish (construction) and an unload.
 	bool silent = true;
 	// The next publish sends the tables whatever they hold: a load.

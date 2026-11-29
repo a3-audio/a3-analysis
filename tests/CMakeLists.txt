@@ -19,6 +19,7 @@ add_executable(a3-analysis-tests
     EventMarkerLayout.cpp
     EventMarkers.cpp
     EventPublisher.cpp
+    EventSaveTarget.cpp
     EventScheduler.cpp
     GridEdit.cpp
     LibraryGrids.cpp
@@ -41,6 +42,7 @@ add_executable(a3-analysis-tests
     TrackEvents.cpp
     TrackEventsA3mkv.cpp
     TrackEventsOnDocument.cpp
+    TrackEventsSave.cpp
     WaveformColumns.cpp
     WaveformScale.cpp)
 target_include_directories(a3-analysis-tests PRIVATE
