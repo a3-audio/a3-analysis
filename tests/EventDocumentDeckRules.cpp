@@ -352,3 +352,82 @@ TEST(EventDocumentDeckRules, ShownInSettingsOnlyWhileStanding)
     EXPECT_EQ(doc.shownInSettings(2, true, std::numeric_limits<double>::infinity()), -1);
     EXPECT_EQ(doc.shownInSettings(1, true, 5.0), -1);
 }
+
+namespace
+{
+stemevents::Event deckEvent(int stem, double beat, double bars = 4.0)
+{
+    stemevents::Event e;
+    e.stem = stem;
+    e.beat = beat;
+    e.lengthBars = bars;
+    return e;
+}
+} // namespace
+
+// TrackEvents::change: the deck's whole list after an edit the document cannot see into. Only the
+// shots change, as given, in one undo step.
+TEST(EventDocumentDeckRules, ReplaceShotsKeepsTheOtherKindsAndIsOneStep)
+{
+    EventDocument doc({shot(0, 0.0), setpos(0, 2.0), shot(1, 4.0), unknown(2, 4.0), shot(3, 8.0)});
+    const auto before = doc.events();
+    auto active = deckEvent(1, 4.0);
+    active.active = false;
+    auto odd = deckEvent(2, 1.0, 3.0);
+    odd.origin = stemevents::Origin::prepared;
+    odd.seed = 99;
+    const std::vector<stemevents::Event> shots{odd, active, deckEvent(3, 8.0), deckEvent(0, 12.0)};
+
+    EXPECT_EQ(doc.replaceShots(shots), EventDocument::Replace::replaced);
+    ASSERT_EQ(doc.events().size(), 6u);
+    EXPECT_EQ(beatsOf(doc), (std::vector<double>{1.0, 2.0, 4.0, 4.0, 8.0, 12.0}));
+    EXPECT_EQ(doc.events()[0].bars, 3.0) << "values as given, the deck's rules";
+    EXPECT_EQ(doc.events()[0].origin, a3t::Origin::prepared);
+    EXPECT_EQ(doc.events()[0].seed, 99u);
+    EXPECT_EQ(doc.events()[1].type, a3t::EventType::setpos);
+    EXPECT_FALSE(doc.events()[2].active);
+    EXPECT_EQ(doc.events()[3].type, a3t::EventType::unknown);
+    EXPECT_TRUE(doc.dirty());
+
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(doc.events(), before) << "one step back";
+    EXPECT_FALSE(doc.canUndo());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(beatsOf(doc), (std::vector<double>{1.0, 2.0, 4.0, 4.0, 8.0, 12.0}));
+}
+
+TEST(EventDocumentDeckRules, ReplaceShotsWithTheSameShotsRecordsNothing)
+{
+    EventDocument doc({shot(0, 0.0), setpos(0, 2.0), shot(1, 4.0)});
+    EXPECT_EQ(doc.replaceShots({deckEvent(0, 0.0), deckEvent(1, 4.0)}), EventDocument::Replace::unchanged);
+    EXPECT_FALSE(doc.canUndo());
+    EXPECT_FALSE(doc.dirty());
+}
+
+TEST(EventDocumentDeckRules, ReplaceShotsInPlaceKeepsTheSelection)
+{
+    EventDocument doc({shot(0, 0.0), shot(1, 4.0), shot(2, 8.0)});
+    doc.select(1);
+    auto off = deckEvent(1, 4.0);
+    off.active = false;
+    EXPECT_EQ(doc.replaceShots({deckEvent(0, 0.0), off, deckEvent(2, 8.0)}), EventDocument::Replace::replaced);
+    EXPECT_EQ(doc.selected(), 1);
+    EXPECT_FALSE(doc.events()[1].active);
+}
+
+TEST(EventDocumentDeckRules, ReplaceShotsOverTheCapChangesNothing)
+{
+    std::vector<a3t::Event> positions;
+    for (int i = 0; i < 12; ++i)
+        positions.push_back(setpos(i % 4, 1.0 * i));
+    EventDocument doc(positions);
+    std::vector<stemevents::Event> shots;
+    for (int i = 0; i < a3t::maxEvents - 11; ++i)
+        shots.push_back(deckEvent(0, 1.0 * i + 0.5));
+    EXPECT_EQ(doc.replaceShots(shots), EventDocument::Replace::full);
+    EXPECT_EQ(doc.events().size(), 12u);
+    EXPECT_FALSE(doc.canUndo());
+    shots.pop_back();
+    EXPECT_EQ(doc.replaceShots(shots), EventDocument::Replace::replaced);
+    EXPECT_EQ((int)doc.events().size(), a3t::maxEvents);
+}

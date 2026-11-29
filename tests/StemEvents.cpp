@@ -231,3 +231,21 @@ TEST (StemEvents, SetShotRefusesWhatTheSettingsCannotShow)
 	EXPECT_EQ (list.events()[0].origin, Origin::prepared);
 	EXPECT_EQ (list.events()[0].lengthBars, 4.0);
 }
+
+// TrackEvents rebuilds its list from the document's shots: what a nudge may leave behind (two
+// events of a stem within the slot tolerance) comes back as it was, where add would drop one.
+TEST (StemEvents, AppendInOrderTakesTheEventsAsTheyAre)
+{
+	EventList list;
+	list.add (at (0, 0.0));
+	list.add (at (0, 1.5e-6));
+	ASSERT_TRUE (list.nudge (0, 1e-6));   // the first in the slot is itself: allowed
+	ASSERT_EQ (list.events().size(), 2u);
+
+	EventList rebuilt;
+	for (const auto& e : list.events())
+		rebuilt.appendInOrder (e);
+	ASSERT_EQ (rebuilt.events().size(), 2u);
+	EXPECT_EQ (rebuilt.events()[0].beat, list.events()[0].beat);
+	EXPECT_EQ (rebuilt.events()[1].beat, list.events()[1].beat);
+}

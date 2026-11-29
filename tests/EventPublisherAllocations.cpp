@@ -4,10 +4,12 @@
 // Its own runner (a3-analysis-alloc-tests): it replaces the global operator new to count, which
 // must not leak into the shared runner. Only allocations on the counting thread between arm and
 // disarm are counted.
+#include "A3mkvFixture.h"
 #include "A3tAdapter.h"
 #include "EventBank.h"
 #include "EventMarkers.h"
 #include "EventPublisher.h"
+#include "TrackEvents.h"
 
 #include <gtest/gtest.h>
 
@@ -226,4 +228,34 @@ TEST(EventPublisherAllocations, TheStripsBuildsAllocateNothingTheSecondTime)
     build();
     EXPECT_EQ(count.stop(), 0);
     EXPECT_EQ(markers.size(), 40u + 8u + 8u);
+}
+
+// TrackEvents feeds the deck's motion through its publisher: an undo or redo of a shot edit, once
+// the buffers have grown, allocates nothing on its way to the triple buffers -- the publish, the
+// list the deck reads (list()), the check whether the tables changed. (The edit itself keeps history
+// and allocates; undoing a path edit copies the path.)
+TEST(EventPublisherAllocations, NoAllocationOnTheSecondPublish)
+{
+    TempDir temp;
+    a3t::A3tData data;
+    data.events = track();
+    const auto file = makeA3mkv(temp, "Song.a3mkv", data, 0.2);
+
+    Banks banks;
+    const auto sinks = banks.sinks();
+    TrackEvents events({[] {}, sinks.shots, sinks.positions, sinks.widths});
+    events.load(file);
+    ASSERT_EQ(events.list().events().size(), 40u);
+    ASSERT_TRUE(events.change([](stemevents::EventList& list) { return list.setActive(3, false); }, 1.0));
+    ASSERT_TRUE(events.undo(2.0));
+    ASSERT_TRUE(events.redo(3.0));
+
+    AllocationCount count;
+    const auto undone = events.undo(4.0);
+    const auto redone = events.redo(5.0);
+    EXPECT_EQ(count.stop(), 0);
+    EXPECT_TRUE(undone);
+    EXPECT_TRUE(redone);
+    EXPECT_FALSE(events.list().events()[3].active);
+    EXPECT_EQ(banks.shots->acquire().count, 40);
 }

@@ -73,6 +73,10 @@ namespace stemevents
 		const std::vector<Event>& events() const { return list; }
 		// Empty again; the memory stays, so refilling up to the old size allocates nothing.
 		void clear();
+		// `e` at the end, unchecked: for a list rebuilt, in order, from events that were one
+		// (an EventDocument's shots, TrackEvents::list). add would refuse what a nudge may
+		// leave behind (two events of a stem within the slot tolerance) and so lose an event.
+		void appendInOrder (const Event& e);
 
 	private:
 		bool validIndex (int index) const;

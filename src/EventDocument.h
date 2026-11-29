@@ -84,6 +84,16 @@ public:
     // The clip settings' key: setShot with stemevents::afterKey of the event's shot.
     Edit applyKey(int index, stemevents::ShotKey, Rules = Rules::deck);
 
+    // The deck's whole-list edit (TrackEvents::change hands StemDeck's EventList to an edit it cannot
+    // see into): the shots become `shots`, as given (Rules::deck: values unchecked, origin kept),
+    // every other event stays as it is. `shots` in the deck's order (beat, then stem), as an
+    // EventList holds them. Only what differs changes (a shot whose fields changed is replaced in
+    // place, so a selection of it holds), all of it one undo step. unchanged: the shots are already
+    // these, nothing recorded or told. full: the other events and `shots` together exceed
+    // a3t::maxEvents; nothing changes.
+    enum class Replace { replaced, unchanged, full };
+    Replace replaceShots(const std::vector<stemevents::Event>& shots);
+
     // The shot of the event at `index`, as the clip settings show it; none for a non-shot.
     std::optional<stemevents::Shot> shotAt(int index) const;
     // The first event in the slot (stem, beat within slotTolerance, kind of `type`); -1 if none.
@@ -140,6 +150,8 @@ private:
     static Edit refused(std::string why);
     Edit insertUnchecked(a3t::Event);
     Edit replaceUnchecked(int index, a3t::Event);
+    Change replacing(int index, a3t::Event) const;
+    int shotIndex(int stem, double beat) const;
     Edit deckReplace(int index, a3t::Event updated, Rules);
     void apply(const Change&);
     void record(const Change&);

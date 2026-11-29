@@ -3,12 +3,15 @@
 #pragma once
 
 #include "A3tAdapter.h"
+#include "EventDocument.h"
+#include "EventPublisher.h"
 #include "StemEventsFile.h"
 
 #include <a3t/Json.h>   // a3t::Status
 #include <a3t/Model.h>
 #include <juce_core/juce_core.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -30,13 +33,26 @@
 // the file. Saving rewrites only the sections that changed and keeps every
 // other one, and unknown keys, as the sidecar had them. A damaged or newer
 // file or sidecar, or a sidecar of another track, is never written.
+//
+// The events live in an EventDocument, every kind (shots, positions, widths, events this app
+// does not know), and every accepted record or change is one undo step. The deck's own view is
+// list(): the document's shots as StemDeck's EventList, rebuilt after each change. An
+// EventPublisher hands the document to the motion.
+//
+// NOT YET SAVED (plan 11 Task 6.2): positions and widths edited in memory (changeDocument, or an
+// undo of such an edit) reach the motion and mark the track unsaved, but the save still writes
+// what it wrote before the document: a v1 events file the shots, an .a3mkv's sidecar the shots
+// over the non-shot events as they were loaded. A position or width edit is lost on the next load.
 class TrackEvents
 {
 public:
 	// Where the events go: the deck's motion. newTrack always comes before the
-	// new track's setEvents, setPositions and setWidths (DeckMotion.h says why). The
-	// positions and widths go once per load, each as one table (events with their
-	// paths), empty for a set that is not an .a3mkv: the rig never edits them (plan 2, D5).
+	// new track's setEvents, setPositions and setWidths (DeckMotion.h says why).
+	// setEvents follows every change of the shots (and every change call that says it
+	// changed the list, even when it left it as it was). The positions and widths go
+	// once per load, each as one table (events with their paths), empty for a set that
+	// is not an .a3mkv, and again after a change of either: then both, the widths last,
+	// so a widths sink may read positions(). An edit of the shots alone never sends them.
 	struct Motion
 	{
 		std::function<void()> newTrack;
@@ -63,14 +79,30 @@ public:
 	// A recorded press (EventRecorder.h's event; none without a grid). An
 	// occupied slot is refused and keeps its event.
 	Record record (const std::optional<stemevents::Event>&, double nowSeconds);
-	// Any other change; `edit` returns whether it changed the list.
+	// Any other change; `edit` returns whether it changed the list. It works on a copy of
+	// list(), which then replaces the document's shots as one undo step; an edit that says
+	// no must leave its list as it was (the copy is dropped). A list that would no longer
+	// fit beside the document's other events (a3t::maxEvents together) is refused: false.
 	bool change (const std::function<bool (stemevents::EventList&)>& edit, double nowSeconds);
 
-	// Writes when a change is a second old; true if it wrote.
+	// Writes when a change is a second old; true if it wrote. The second runs from the
+	// last call that changed something or said it did, not from the document's dirty().
 	bool saveIfDue (double nowSeconds);
 	void flush();
 	bool hasUnsaved() const { return dirty; }
 
+	// Every kind of event of the track, as edited in memory.
+	const EventDocument& document() const;
+	// An edit of any kind (a position, a width, ...); `edit` returns whether it changed the document.
+	bool changeDocument (const std::function<bool (EventDocument&)>& edit, double nowSeconds);
+
+	// One step per accepted record, change or document change; cleared by load and unload.
+	bool undo (double nowSeconds);
+	bool redo (double nowSeconds);
+	bool canUndo() const;
+	bool canRedo() const;
+
+	// The document's shots as the deck's list.
 	const stemevents::EventList& list() const { return events; }
 	stemevents::Status status() const { return loadedStatus; }
 	// The events file: beside the first stem, or an .a3mkv's sidecar.
@@ -79,8 +111,8 @@ public:
 	// What only an .a3mkv carries; empty for any other set.
 	// The home-pose changes (setpos / resetpos) and width changes (setwidth / resetwidth),
 	// with their paths, played by the deck's motion.
-	const a3tadapter::PositionTable& positions() const { return *positionTable; }
-	const a3tadapter::WidthTable& widths() const { return *widthTable; }
+	const a3tadapter::PositionTable& positions() const { return publisher.positions(); }
+	const a3tadapter::WidthTable& widths() const { return publisher.widths(); }
 	// The file's grid (the sidecar's correction over it); none without a usable one.
 	std::optional<CachedGrid::Entry> grid() const;
 	// An .a3mkv's damaged or newer sidecar is what status() reports, while the
@@ -122,26 +154,34 @@ private:
 		std::optional<CachedGrid::Entry> correction;   // the hand grid; none after RESET
 	};
 
-	void publish();
-	void clearHomes();
-	void publishHomes();
+	void shotsPublished();
+	void homesPublished (const a3tadapter::PositionTable&, const a3tadapter::WidthTable&);
+	void startDocument (const stemevents::EventList& shots, const std::vector<a3t::Event>& others);
 	void changed (double nowSeconds);
 	void markDirty (double nowSeconds);
 	void save();
-	void loadA3mkv (const juce::File& track);
+	void loadA3mkv (const juce::File& track, stemevents::EventList& shots);
 	bool saveSidecar();
 	std::optional<juce::String> a3mkvNote() const;
 
 	Motion motion;
 	juce::File eventsFile;
-	stemevents::EventList events;
+	EventDocument doc { {} };
+	stemevents::EventList events;    // list(): the document's shots, rebuilt on every publish
+	stemevents::EventList scratch;   // change(): the edit's copy, its memory kept
 	stemevents::Status loadedStatus = stemevents::Status::none;
 	bool recording = false;
 	bool dirty = false;
 	bool saveFailed = false;
 	double changedAt = 0.0;
 	std::optional<A3mkv> a3mkv;
-	// On the heap: about 0.28 MB each, made once with the TrackEvents.
-	std::unique_ptr<a3tadapter::PositionTable> positionTable = std::make_unique<a3tadapter::PositionTable>();
-	std::unique_ptr<a3tadapter::WidthTable> widthTable = std::make_unique<a3tadapter::WidthTable>();
+	// The motion hears nothing while true: the publisher's first publish (construction) and an unload.
+	bool silent = true;
+	// The next publish sends the tables whatever they hold: a load.
+	bool homesDue = false;
+	// What the motion holds of the tables, as fingerprints: a publish whose tables match sends none.
+	std::uint64_t positionsSent = 0, widthsSent = 0;
+	const a3tadapter::PositionTable* publishedPositions = nullptr;
+	// After doc and the members its sinks touch; it owns the tables (about 0.28 MB each).
+	EventPublisher publisher;
 };

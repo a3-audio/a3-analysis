@@ -5,6 +5,8 @@
 #include <a3t/Reader.h>
 #include <a3t/Sidecar.h>
 
+#include <cstring>
+
 namespace
 {
 bool isA3mkv (const juce::File& file)
@@ -66,9 +68,64 @@ bool emptyAnalysis (const a3t::Analysis& analysis)
 	return ! analysis.bpm && ! analysis.key && ! analysis.grid && ! analysis.loudness
 		&& analysis.extra.getDynamicObject() == nullptr;
 }
+
+// FNV-1a over the values a table carries, field by field (the structs have padding). Two tables
+// that differ give the same fingerprint with odds of 2^-64; that would skip one publish.
+class Fingerprint
+{
+public:
+	template <typename T>
+	void add (const T& value)
+	{
+		unsigned char bytes[sizeof (T)];
+		std::memcpy (bytes, &value, sizeof (T));
+		for (const auto b : bytes)
+			hash = (hash ^ b) * 1099511628211ull;
+	}
+
+	std::uint64_t value() const { return hash; }
+
+private:
+	std::uint64_t hash = 14695981039346656037ull;
+};
+
+void addEvent (Fingerprint& f, const a3tadapter::PositionEvent& e)
+{
+	f.add (e.stem); f.add (e.beat); f.add (e.reset); f.add (e.azimuth); f.add (e.elevation);
+	f.add (e.pathStart); f.add (e.pathCount);
 }
 
-TrackEvents::TrackEvents (Motion m) : motion (std::move (m)) {}
+void addEvent (Fingerprint& f, const a3tadapter::WidthEvent& e)
+{
+	f.add (e.stem); f.add (e.beat); f.add (e.reset); f.add (e.width); f.add (e.pathStart); f.add (e.pathCount);
+}
+
+void addPoint (Fingerprint& f, const a3tadapter::PathPoint& p) { f.add (p.beat); f.add (p.azimuth); f.add (p.elevation); }
+void addPoint (Fingerprint& f, const a3tadapter::WidthPoint& p) { f.add (p.beat); f.add (p.width); }
+
+template <typename Event, typename Point>
+std::uint64_t fingerprintOf (const a3tadapter::PathTable<Event, Point>& table)
+{
+	Fingerprint f;
+	f.add (table.count);
+	for (const auto& e : table)
+		addEvent (f, e);
+	f.add (table.poolCount);
+	for (int i = 0; i < table.poolCount; ++i)
+		addPoint (f, table.pool[(size_t) i]);
+	return f.value();
+}
+}
+
+// The publisher publishes once as it is made: silent, no track yet.
+TrackEvents::TrackEvents (Motion m)
+	: motion (std::move (m)),
+	  publisher (doc, { [this] (const std::vector<stemevents::Event>&) { shotsPublished(); },
+						[this] (const a3tadapter::PositionTable& table) { publishedPositions = &table; },
+						[this] (const a3tadapter::WidthTable& table) { homesPublished (*publishedPositions, table); } })
+{
+	silent = false;
+}
 
 TrackEvents::~TrackEvents()
 {
@@ -79,47 +136,70 @@ void TrackEvents::load (const juce::File& firstStemFile)
 {
 	flush();
 	a3mkv.reset();
-	clearHomes();
-	events = {};
 	saveFailed = false;
+	stemevents::EventList shots;
 	if (isA3mkv (firstStemFile))
 	{
-		loadA3mkv (firstStemFile);
+		loadA3mkv (firstStemFile, shots);
 	}
 	else
 	{
 		eventsFile = stemevents::fileFor (firstStemFile);
 		auto loaded = stemevents::load (eventsFile);
-		events = std::move (loaded.list);
+		shots = std::move (loaded.list);
 		loadedStatus = loaded.status;
 	}
 	motion.newTrack();
-	publish();
-	publishHomes();
+	homesDue = true;
+	startDocument (shots, a3mkv ? a3mkv->data.events : std::vector<a3t::Event> {});
 }
 
 void TrackEvents::unload()
 {
 	flush();
 	eventsFile = juce::File();
-	events = {};
 	a3mkv.reset();
-	clearHomes();
 	loadedStatus = stemevents::Status::none;
 	saveFailed = false;
+	silent = true;
+	startDocument ({}, {});
+	silent = false;
 	motion.newTrack();
 }
 
-void TrackEvents::clearHomes()
+// A fresh document (a new history) of the shots as the deck's list holds them, beside every other
+// event (`others`' shots are not used); assigning it tells the publisher nothing, so it is asked.
+void TrackEvents::startDocument (const stemevents::EventList& shots, const std::vector<a3t::Event>& others)
 {
-	positionTable->clear();
-	widthTable->clear();
+	doc = EventDocument (a3tadapter::toA3t (shots, others));
+	publisher.publish();
 }
 
-void TrackEvents::publishHomes()
+// list() is the document's shots exactly as they are: appended in order, never re-added, so
+// nothing the deck's own list would hold is dropped or mended.
+void TrackEvents::shotsPublished()
 {
-	motion.setPositions (*positionTable);
-	motion.setWidths (*widthTable);
+	events.clear();
+	for (const auto& e : doc.events())
+		if (e.type == a3t::EventType::shot)
+			events.appendInOrder (a3tadapter::shotAsIs (e));
+	if (! silent)
+		motion.setEvents (events.events());
+}
+
+void TrackEvents::homesPublished (const a3tadapter::PositionTable& positionTable, const a3tadapter::WidthTable& widthTable)
+{
+	if (silent)
+		return;
+	const auto positionsNow = fingerprintOf (positionTable);
+	const auto widthsNow = fingerprintOf (widthTable);
+	if (! homesDue && positionsNow == positionsSent && widthsNow == widthsSent)
+		return;
+	homesDue = false;
+	positionsSent = positionsNow;
+	widthsSent = widthsNow;
+	motion.setPositions (positionTable);
+	motion.setWidths (widthTable);
 }
 
 TrackEvents::Record TrackEvents::record (const std::optional<stemevents::Event>& event, double nowSeconds)
@@ -129,23 +209,65 @@ TrackEvents::Record TrackEvents::record (const std::optional<stemevents::Event>&
 	if (! event)
 		return Record::noGrid;
 
-	switch (events.add (*event))
+	// The deck's rules: the slot (1e-6), then the cap; the publisher has sent it when add returns.
+	switch (doc.add (a3tadapter::toA3tShot (*event)).result)
 	{
-		case stemevents::EventList::Add::occupied: return Record::occupied;
-		case stemevents::EventList::Add::full: return Record::full;
-		case stemevents::EventList::Add::added: break;
+		case EventDocument::Add::occupied: return Record::occupied;
+		case EventDocument::Add::full: return Record::full;
+		case EventDocument::Add::invalid: jassertfalse; return Record::full;   // Rules::format only
+		case EventDocument::Add::added: break;
 	}
 	changed (nowSeconds);
 	return Record::added;
 }
 
+// The edit is opaque (any of the EventList's calls, one or several), so it cannot be named as one
+// document operation; its result can: the shots it leaves become the document's, as one step.
 bool TrackEvents::change (const std::function<bool (stemevents::EventList&)>& edit, double nowSeconds)
 {
-	if (! edit (events))
+	scratch = events;
+	if (! edit (scratch))
+		return false;
+	switch (doc.replaceShots (scratch.events()))
+	{
+		case EventDocument::Replace::replaced: break;   // published
+		// As before the document: an edit that says it changed the list is heard, and saved.
+		case EventDocument::Replace::unchanged: motion.setEvents (events.events()); break;
+		case EventDocument::Replace::full: return false;
+	}
+	changed (nowSeconds);
+	return true;
+}
+
+const EventDocument& TrackEvents::document() const { return doc; }
+
+bool TrackEvents::changeDocument (const std::function<bool (EventDocument&)>& edit, double nowSeconds)
+{
+	if (! edit (doc))
+		return false;
+	jassert (! doc.inGroup());   // a group left open would hold its publish back
+	changed (nowSeconds);
+	return true;
+}
+
+bool TrackEvents::undo (double nowSeconds)
+{
+	if (! doc.undo())
 		return false;
 	changed (nowSeconds);
 	return true;
 }
+
+bool TrackEvents::redo (double nowSeconds)
+{
+	if (! doc.redo())
+		return false;
+	changed (nowSeconds);
+	return true;
+}
+
+bool TrackEvents::canUndo() const { return doc.canUndo(); }
+bool TrackEvents::canRedo() const { return doc.canRedo(); }
 
 bool TrackEvents::saveIfDue (double nowSeconds)
 {
@@ -179,14 +301,9 @@ std::optional<juce::String> TrackEvents::note (bool hasGrid) const
 	return std::nullopt;
 }
 
-void TrackEvents::publish()
-{
-	motion.setEvents (events.events());
-}
-
+// The publisher has told the motion already; what is left is the save.
 void TrackEvents::changed (double nowSeconds)
 {
-	publish();
 	if (a3mkv)
 		a3mkv->eventsChanged = true;
 	markDirty (nowSeconds);
@@ -222,7 +339,7 @@ void TrackEvents::save()
 //==============================================================================
 // .a3mkv: the file and its sidecar.
 
-void TrackEvents::loadA3mkv (const juce::File& track)
+void TrackEvents::loadA3mkv (const juce::File& track, stemevents::EventList& shots)
 {
 	const auto opened = a3t::openTrackWithSidecar (track);
 	const bool applied = opened.appliedSidecar != juce::File();
@@ -258,10 +375,8 @@ void TrackEvents::loadA3mkv (const juce::File& track)
 			|| a3tadapter::gridFrom (loaded.fileAnalysis).has_value();
 	}
 
-	for (const auto& shot : a3tadapter::shotsFrom (loaded.data.events))
-		events.add (shot);
-	a3tadapter::positionsFrom (loaded.data.events, *positionTable);
-	a3tadapter::widthsFrom (loaded.data.events, *widthTable);
+	// Positions and widths come into the document with every other event (startDocument).
+	a3tadapter::shotsFrom (loaded.data.events, shots);
 	a3mkv = std::move (loaded);
 }
 

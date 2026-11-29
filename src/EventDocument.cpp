@@ -279,16 +279,23 @@ EventDocument::Edit EventDocument::replaceEvent(int index, a3t::Event event)
     return replaceUnchecked(index, std::move(event));
 }
 
-EventDocument::Edit EventDocument::replaceUnchecked(int index, a3t::Event event)
+EventDocument::Change EventDocument::replacing(int index, a3t::Event event) const
 {
-    Edit edit;
-    edit.change.before = list[(size_t)index];
-    edit.change.fromIndex = index;
+    Change change;
+    change.before = list[(size_t)index];
+    change.fromIndex = index;
     // Where it lands once taken out: the position in the list without it.
     auto without = list;
     without.erase(without.begin() + index);
-    edit.change.toIndex = (int)(std::upper_bound(without.begin(), without.end(), event, sortsBefore) - without.begin());
-    edit.change.after = std::move(event);
+    change.toIndex = (int)(std::upper_bound(without.begin(), without.end(), event, sortsBefore) - without.begin());
+    change.after = std::move(event);
+    return change;
+}
+
+EventDocument::Edit EventDocument::replaceUnchecked(int index, a3t::Event event)
+{
+    Edit edit;
+    edit.change = replacing(index, std::move(event));
     apply(edit.change);
     record(edit.change);
     edit.index = edit.change.toIndex;
@@ -410,6 +417,88 @@ EventDocument::Edit EventDocument::applyKey(int index, stemevents::ShotKey key, 
     if (!current)
         return refused(validIndex(index) ? "not a shot" : noSuchEvent);
     return setShot(index, stemevents::afterKey(*current, key), rules);
+}
+
+int EventDocument::shotIndex(int stem, double beat) const
+{
+    for (int i = 0; i < (int)list.size(); ++i)
+        if (list[(size_t)i].type == a3t::EventType::shot && list[(size_t)i].stem == stem && list[(size_t)i].beat == beat)
+            return i;
+    return -1;
+}
+
+// Both lists of shots are in the deck's order, (beat, stem) unique within each, so one walk pairs
+// them: an equal pair stays, a pair on one (beat, stem) that differs is replaced, the rest goes or
+// comes. Erases run first, from the back, so the indices taken stay right; the replacements and
+// inserts then each find their place in the list as it stands, the way the changes replay.
+EventDocument::Replace EventDocument::replaceShots(const std::vector<stemevents::Event>& shots)
+{
+    std::vector<a3t::Event> wanted;
+    wanted.reserve(shots.size());
+    for (const auto& e : shots)
+        wanted.push_back(a3tadapter::toA3tShot(e));
+
+    std::vector<int> held;
+    for (int i = 0; i < (int)list.size(); ++i)
+        if (list[(size_t)i].type == a3t::EventType::shot)
+            held.push_back(i);
+    if (list.size() - held.size() + wanted.size() > (size_t)a3t::maxEvents)
+        return Replace::full;
+
+    auto keyBefore = [](const a3t::Event& a, const a3t::Event& b) {
+        return a.beat != b.beat ? a.beat < b.beat : a.stem < b.stem;
+    };
+    // A replaced shot is found again by its (stem, beat): the erases move it.
+    using Slot = std::optional<std::pair<int, double>>;
+    std::vector<int> erased;                    // indices into list
+    std::vector<std::pair<Slot, size_t>> placed; // (the shot it replaces, if any; index into wanted)
+    size_t h = 0, w = 0;
+    while (h < held.size() || w < wanted.size())
+    {
+        const auto* had = h < held.size() ? &list[(size_t)held[h]] : nullptr;
+        const auto* want = w < wanted.size() ? &wanted[w] : nullptr;
+        if (had != nullptr && want != nullptr && *had == *want)
+        {
+            ++h;
+            ++w;
+        }
+        else if (want == nullptr || (had != nullptr && keyBefore(*had, *want)))
+            erased.push_back(held[h++]);
+        else if (had == nullptr || keyBefore(*want, *had))
+            placed.push_back({std::nullopt, w++});
+        else
+        {
+            placed.push_back({Slot({had->stem, had->beat}), w++});
+            ++h;
+        }
+    }
+    if (erased.empty() && placed.empty())
+        return Replace::unchanged;
+
+    beginGroup();
+    for (auto it = erased.rbegin(); it != erased.rend(); ++it)
+    {
+        Change change;
+        change.before = list[(size_t)*it];
+        change.fromIndex = *it;
+        apply(change);
+        record(change);
+    }
+    for (const auto& [slot, index] : placed)
+    {
+        Change change;
+        if (slot)
+            change = replacing(shotIndex(slot->first, slot->second), wanted[index]);
+        else
+        {
+            change.toIndex = sortedPosition(wanted[index]);
+            change.after = wanted[index];
+        }
+        apply(change);
+        record(change);
+    }
+    endGroup();
+    return Replace::replaced;
 }
 
 std::optional<stemevents::Shot> EventDocument::shotAt(int index) const

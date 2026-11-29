@@ -50,6 +50,8 @@ namespace stemevents
 
 	void EventList::clear() { list.clear(); }
 
+	void EventList::appendInOrder (const Event& e) { list.push_back (e); }
+
 	bool EventList::remove (int index)
 	{
 		if (! validIndex (index))

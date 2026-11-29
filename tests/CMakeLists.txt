@@ -40,6 +40,7 @@ add_executable(a3-analysis-tests
     StemSetA3mkv.cpp
     TrackEvents.cpp
     TrackEventsA3mkv.cpp
+    TrackEventsOnDocument.cpp
     WaveformColumns.cpp
     WaveformScale.cpp)
 target_include_directories(a3-analysis-tests PRIVATE
@@ -69,7 +70,9 @@ gtest_discover_tests(a3-analysis-tests)
 # Its own runner: it replaces the global operator new to count allocations, which must not reach
 # the shared runner above.
 add_executable(a3-analysis-alloc-tests EventPublisherAllocations.cpp)
-target_link_libraries(a3-analysis-alloc-tests PRIVATE a3-analysis GTest::gtest GTest::gtest_main)
+target_include_directories(a3-analysis-alloc-tests PRIVATE ${A3_ANALYSIS_MKV_FORMAT_DIR}/a3t/tests)   # TestAudio.h
+target_link_libraries(a3-analysis-alloc-tests PRIVATE a3-analysis GTest::gtest GTest::gtest_main
+    a3t)   # the full library: the TrackEvents fixture is written with it
 add_dependencies(a3-analysis-alloc-tests a3-analysis-gtest-stamp)
 target_compile_options(a3-analysis-alloc-tests PRIVATE -include ${gtest_stamp_header})
 gtest_discover_tests(a3-analysis-alloc-tests)
