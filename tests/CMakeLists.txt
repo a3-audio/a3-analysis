@@ -10,6 +10,8 @@ add_executable(a3-analysis-tests
     AnalysisSteps.cpp
     BarPhase.cpp
     CachedGrid.cpp
+    EventMarkerLayout.cpp
+    EventMarkers.cpp
     EventScheduler.cpp
     GridEdit.cpp
     LibraryGrids.cpp

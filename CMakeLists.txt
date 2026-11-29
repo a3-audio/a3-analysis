@@ -88,6 +88,7 @@ add_library(a3-analysis STATIC
     src/A3tAdapter.cpp
     src/BarPhase.cpp
     src/CachedGrid.cpp
+    src/EventMarkers.cpp
     src/EventScheduler.cpp
     src/FileLock.cpp
     src/GridEdit.cpp

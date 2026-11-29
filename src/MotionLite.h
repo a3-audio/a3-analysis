@@ -66,6 +66,9 @@ namespace motionlite
 	double validLength (double bars);
 	double shorterLength (double bars);   // halved, clamped
 	double longerLength (double bars);    // doubled, clamped
+	// How long a shot of `bars` runs, in beats: validLength's bars, whatever its tempo step or
+	// direction. What startEvent plays and what a marker shows as the shot's length.
+	double shotLengthBeats (double bars);
 
 	class StemMotion
 	{

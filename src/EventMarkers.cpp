@@ -1,0 +1,258 @@
+// SPDX-FileCopyrightText: 2026 Raphael Eismann
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "EventMarkers.h"
+
+#include "MotionLite.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace eventmarkers
+{
+	namespace
+	{
+		// A marker's width against its height.
+		constexpr float widthToHeight = 1.3f;
+		// A fingertip: this share of the width, but never less than this many lanes.
+		constexpr float fingertipShare = 0.025f, fingertipLanes = 0.75f;
+		// A pos or width marker against a shot's height.
+		constexpr float edgeShare = 0.5f;
+		// A run's band against a shot's height; the overview's line is half of it.
+		constexpr float lengthShare = 0.12f, lengthBarShare = 0.5f, lengthMinHeight = 1.0f;
+
+		constexpr double openEnd = std::numeric_limits<double>::infinity();
+
+		enum class Band { middle, top, bottom };
+
+		Band bandOf (Kind kind)
+		{
+			switch (kind)
+			{
+				case Kind::posSet: case Kind::posReset: return Band::top;
+				case Kind::widthSet: case Kind::widthReset: return Band::bottom;
+				default: return Band::middle;
+			}
+		}
+
+		float laneHeightOf (float height) { return height / (float) laneCount; }
+		float laneTopOf (int stem, float height)
+		{
+			return laneHeightOf (height) * (float) std::clamp (stem, 0, laneCount - 1);
+		}
+		float shotHeightOf (float height) { return laneHeightOf (height) * heightShare; }
+
+		// The y of a band of height h in the marker's place in its lane.
+		float bandTop (Band band, int stem, float h, float height)
+		{
+			const auto top = laneTopOf (stem, height);
+			const auto laneHeight = laneHeightOf (height);
+			switch (band)
+			{
+				case Band::top: return top;
+				case Band::bottom: return top + laneHeight - h;
+				case Band::middle: break;
+			}
+			return top + (laneHeight - h) * 0.5f;
+		}
+
+		double secondsOf (double beat, double firstBeat, double bpm) { return firstBeat + beat * 60.0 / bpm; }
+
+		double endSeconds (const Marker& m, double beats, double firstBeat, double bpm, double trackSeconds)
+		{
+			if (! std::isfinite (beats))
+				return trackSeconds;
+			return std::min (trackSeconds, secondsOf (m.beat + beats, firstBeat, bpm));
+		}
+
+		// How long a set event of a table runs: to the stem's next event of the table (on a later
+		// beat), at least to its path's last point; none for a reset. Tables are not sorted.
+		template <typename Table>
+		void addTable (std::vector<Marker>& out, const Table& table, Kind set, Kind reset)
+		{
+			for (const auto& e : table)
+			{
+				Marker m;
+				m.stem = e.stem;
+				m.beat = e.beat;
+				m.kind = e.reset ? reset : set;
+				if (! e.reset)
+				{
+					m.pathBeats = e.pathCount > 0 ? table.pool[(size_t) (e.pathStart + e.pathCount - 1)].beat : 0.0;
+					auto next = openEnd;
+					for (const auto& other : table)
+						if (other.stem == e.stem && other.beat > e.beat)
+							next = std::min (next, other.beat);
+					m.lengthBeats = std::max (next - e.beat, m.pathBeats);
+				}
+				out.push_back (m);
+			}
+		}
+	}
+
+	bool isShot (Kind kind) { return bandOf (kind) == Band::middle; }
+
+	Kind kindOf (const stemevents::Event& event)
+	{
+		using motionlite::Shape;
+		switch (event.shape)
+		{
+			case Shape::orbit: return event.reversed ? Kind::orbitRev : Kind::orbitFwd;
+			case Shape::ping:  return Kind::cross;
+			case Shape::rise:  return Kind::rise;
+			case Shape::scat:  return Kind::scat;
+		}
+		return Kind::orbitFwd;
+	}
+
+	Marker markerOf (const stemevents::Event& event)
+	{
+		Marker m;
+		m.stem = event.stem;
+		m.beat = event.beat;
+		m.kind = kindOf (event);
+		m.active = event.active;
+		m.reversed = event.reversed;
+		m.lengthBeats = motionlite::shotLengthBeats (event.lengthBars);
+		return m;
+	}
+
+	std::vector<Marker> markersFrom (const stemevents::EventList& shots, const a3tadapter::PositionTable& positions,
+									 const a3tadapter::WidthTable& widths)
+	{
+		std::vector<Marker> out;
+		out.reserve ((size_t) ((int) shots.events().size() + positions.size() + widths.size()));
+		for (const auto& event : shots.events())
+			out.push_back (markerOf (event));
+		addTable (out, positions, Kind::posSet, Kind::posReset);
+		addTable (out, widths, Kind::widthSet, Kind::widthReset);
+		std::stable_sort (out.begin(), out.end(), [] (const Marker& a, const Marker& b)
+		{
+			return a.beat != b.beat ? a.beat < b.beat : a.stem < b.stem;
+		});
+		return out;
+	}
+
+	double eventSeconds (const stemevents::Event& event, double firstBeat, double bpm)
+	{
+		return secondsOf (event.beat, firstBeat, bpm);
+	}
+
+	double eventSeconds (const Marker& marker, double firstBeat, double bpm)
+	{
+		return secondsOf (marker.beat, firstBeat, bpm);
+	}
+
+	double lengthEndSeconds (const Marker& m, double firstBeat, double bpm, double trackSeconds)
+	{
+		return endSeconds (m, m.lengthBeats, firstBeat, bpm, trackSeconds);
+	}
+
+	double pathEndSeconds (const Marker& m, double firstBeat, double bpm, double trackSeconds)
+	{
+		return endSeconds (m, m.pathBeats, firstBeat, bpm, trackSeconds);
+	}
+
+	float fingertipRadius (float width, float height)
+	{
+		return std::max (width * fingertipShare, laneHeightOf (height) * fingertipLanes);
+	}
+
+	float xOf (const Window& window, double seconds)
+	{
+		return (float) ((seconds - window.startSeconds) / window.secondsPerPixel);
+	}
+
+	std::optional<Rect> markerRect (const Marker& marker, double seconds, const Window& window, Style style)
+	{
+		const auto band = bandOf (marker.kind);
+		const auto shotHeight = shotHeightOf (window.height);
+		const auto h = band == Band::middle ? shotHeight : shotHeight * edgeShare;
+		const auto blockWidth = h * widthToHeight;
+		const auto w = style == Style::bar ? std::max (blockWidth * barShare, barMinWidth) : blockWidth;
+		const auto x = xOf (window, seconds) - w * 0.5f;
+		if (x + w <= 0.0f || x >= window.width)
+			return std::nullopt;
+		return Rect { x, bandTop (band, marker.stem, h, window.height), w, h };
+	}
+
+	std::optional<Rect> markerRect (const stemevents::Event& event, double seconds, const Window& window, Style style)
+	{
+		return markerRect (markerOf (event), seconds, window, style);
+	}
+
+	std::optional<Rect> lengthRect (const Marker& marker, double startSeconds, double endSeconds, const Window& window,
+									Style style)
+	{
+		const auto left = std::max (0.0f, xOf (window, startSeconds));
+		const auto right = std::min (window.width, xOf (window, endSeconds));
+		if (right <= left)
+			return std::nullopt;
+		const auto thick = shotHeightOf (window.height) * lengthShare * (style == Style::bar ? lengthBarShare : 1.0f);
+		const auto h = std::max (thick, lengthMinHeight);
+		return Rect { left, bandTop (bandOf (marker.kind), marker.stem, h, window.height), right - left, h };
+	}
+
+	namespace
+	{
+		const Marker& asMarker (const Marker& marker) { return marker; }
+		Marker asMarker (const stemevents::Event& event) { return markerOf (event); }
+
+		template <typename Item>
+		int nearestShot (const std::vector<Item>& items, const std::vector<double>& seconds, float x, float y,
+						 const Window& window)
+		{
+			auto best = -1;
+			auto bestDistance = fingertipRadius (window.width, window.height);
+
+			for (size_t i = 0; i < items.size() && i < seconds.size(); ++i)
+			{
+				const auto marker = asMarker (items[i]);
+				if (! isShot (marker.kind))
+					continue;
+				const auto rect = markerRect (marker, seconds[i], window);
+				if (! rect)
+					continue;
+				const auto distance = std::hypot (x - (rect->x + rect->w * 0.5f), y - (rect->y + rect->h * 0.5f));
+				if (distance > bestDistance)
+					continue;
+
+				best = (int) i;
+				bestDistance = distance;
+			}
+
+			return best;
+		}
+	}
+
+	int hitTest (const std::vector<stemevents::Event>& events, const std::vector<double>& seconds, float x, float y,
+				 const Window& window)
+	{
+		return nearestShot (events, seconds, x, y, window);
+	}
+
+	int hitMarker (const std::vector<Marker>& markers, const std::vector<double>& seconds, float x, float y,
+				   const Window& window)
+	{
+		return nearestShot (markers, seconds, x, y, window);
+	}
+
+	bool staysATap (float dx, float dy, const Window& window)
+	{
+		return std::hypot (dx, dy) <= fingertipRadius (window.width, window.height);
+	}
+
+	int glyphIndex (Kind kind) { return (int) kind; }
+	int glyphIndex (const stemevents::Event& event) { return glyphIndex (kindOf (event)); }
+
+	const char* glyphText (int index)
+	{
+		// In Kind's order: an orbit shows its direction, as its pad does ("O >" forward =
+		// clockwise, "< O" reversed); CROSS is Shape::ping.
+		static constexpr const char* glyphs[glyphCount] = { ">", "<", "C", "R", "S", "P", "P-", "W", "W-" };
+		return glyphs[std::clamp (index, 0, glyphCount - 1)];
+	}
+
+	const char* glyphFor (Kind kind) { return glyphText (glyphIndex (kind)); }
+	const char* glyphFor (const stemevents::Event& event) { return glyphText (glyphIndex (event)); }
+}

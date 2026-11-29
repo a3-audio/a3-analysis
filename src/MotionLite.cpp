@@ -153,6 +153,8 @@ namespace motionlite
 	void StemMotion::lengthDown() { lengthBarsValue = shorterLength (lengthBarsValue); }
 	void StemMotion::lengthUp() { lengthBarsValue = longerLength (lengthBarsValue); }
 
+	double shotLengthBeats (double bars) { return validLength (bars) * beatsPerBar; }
+
 	void StemMotion::setSpeed (double newSpeed) { speedValue = validSpeed (newSpeed); }
 
 	void StemMotion::startEvent (Shape shape, bool reversed, double lengthBars, std::uint64_t seed, double speed)
@@ -162,7 +164,7 @@ namespace motionlite
 		shot.seed = seed;
 		shot.reversed = reversed;
 		shot.speed = validSpeed (speed);
-		shot.lengthBeats = validLength (lengthBars) * beatsPerBar;
+		shot.lengthBeats = shotLengthBeats (lengthBars);
 		shot.fromEvent = true;
 		running = shot;
 		pending.reset();
@@ -189,7 +191,7 @@ namespace motionlite
 		shot.seed = seed;
 		shot.reversed = reversedValue;
 		shot.speed = speedValue;
-		shot.lengthBeats = lengthBarsValue * beatsPerBar;
+		shot.lengthBeats = shotLengthBeats (lengthBarsValue);
 		if (shift)
 		{
 			running = shot;

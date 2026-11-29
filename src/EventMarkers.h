@@ -1,0 +1,126 @@
+// SPDX-FileCopyrightText: 2026 Raphael Eismann
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "PositionEvents.h"
+#include "StemEvents.h"
+
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+// Every event kind as a marker on a waveform: the shots (StemEvents.h) and an .a3mkv's
+// position and width changes (PositionEvents.h). Where a marker sits, how long its event
+// runs, which marker a finger hits, its glyph. StemDeck and A³ Tunes draw from this one
+// model, each with its own view. Free of JUCE: sizes are fractions of the lane height and
+// the width. Moved here from StemDeck's EventMarkerLayout (2026-11-29).
+namespace eventmarkers
+{
+	struct Rect { float x, y, w, h; };
+
+	constexpr int laneCount = 4;
+
+	// Share of the lane a shot's marker fills; a pos or width marker fills half of that.
+	constexpr float heightShare = 0.9f;
+	// More markers in view than this and they go without letters: they overlap
+	// too much to read, and a text layout each is what the waveform's timer
+	// tick cannot afford.
+	constexpr size_t maxLetteredMarkers = 64;
+
+	// The glyph order is the Kind's. The pads' letters for the shots, C (CROSS), R, S, and
+	// for an orbit its direction (> forward, < reversed, 2026-11-10, as on ORBIT's pad);
+	// P / P- for setpos / resetpos, W / W- for setwidth / resetwidth.
+	enum class Kind { orbitFwd, orbitRev, cross, rise, scat, posSet, posReset, widthSet, widthReset };
+	constexpr int glyphCount = 9;
+
+	bool isShot (Kind);
+	Kind kindOf (const stemevents::Event&);
+
+	// One event as drawn. `lengthBeats` is how long it runs from `beat`: a shot its bars
+	// (motionlite::shotLengthBeats), a setpos or setwidth until the stem's next event of its
+	// kind but at least to its path's last point (infinite: to the track's end), a reset
+	// nothing. `pathBeats` is where a path's last point lies, 0 without a path.
+	struct Marker
+	{
+		int stem = 0;
+		double beat = 0.0;
+		Kind kind = Kind::orbitFwd;
+		bool active = true;
+		bool reversed = false;
+		double lengthBeats = 0.0;
+		double pathBeats = 0.0;
+	};
+
+	// A track's markers can never be more than its three tables hold.
+	constexpr size_t maxMarkers = 3 * (size_t) stemevents::maxEvents;
+
+	Marker markerOf (const stemevents::Event&);
+	// The shots and the position and width tables as one list, sorted by beat (then stem),
+	// at most maxMarkers. Runs once per load or edit, never per paint.
+	std::vector<Marker> markersFrom (const stemevents::EventList&, const a3tadapter::PositionTable&,
+									 const a3tadapter::WidthTable&);
+
+	// The track time of a beat counted from the grid's first beat.
+	double eventSeconds (const stemevents::Event&, double firstBeat, double bpm);
+	double eventSeconds (const Marker&, double firstBeat, double bpm);
+	// Where the marker's run ends, and its path, cut at the track's end.
+	double lengthEndSeconds (const Marker&, double firstBeat, double bpm, double trackSeconds);
+	double pathEndSeconds (const Marker&, double firstBeat, double bpm, double trackSeconds);
+
+	// A fingertip's reach around a marker's centre.
+	float fingertipRadius (float width, float height);
+
+	// A view's time axis: x = (seconds - startSeconds) / secondsPerPixel over
+	// [0, width]; height holds the four lanes. The rolling waveform's columns
+	// (waveformColumns::Grid) in plain numbers.
+	struct Window
+	{
+		double startSeconds;
+		double secondsPerPixel;
+		float width, height;
+	};
+
+	float xOf (const Window&, double seconds);
+
+	// How a view draws its markers: the rolling waveform as lettered blocks, the
+	// overview as thin bars of the same height (a whole track's markers
+	// there would otherwise run into each other).
+	enum class Style { block, bar };
+
+	// A bar is this share of a block's width, but at least barMinWidth pixels so
+	// it stays visible on a short lane.
+	constexpr float barShare = 0.3f, barMinWidth = 2.0f;
+
+	// The marker in its stem's lane, centred on its time: a shot in the lane's middle, a pos
+	// marker flush with the lane's top edge, a width marker with its bottom edge, each half a
+	// shot's height. None when it lies wholly outside the window -- such a marker is neither
+	// drawn nor hit. One at an edge is cut by it, not pushed inside.
+	std::optional<Rect> markerRect (const Marker&, double seconds, const Window&, Style = Style::block);
+	std::optional<Rect> markerRect (const stemevents::Event&, double seconds, const Window&, Style = Style::block);
+
+	// The run from `startSeconds` (the marker's time) to `endSeconds`, as a thin band inside
+	// the marker's own band (a shot's middle, a pos's top edge, a width's bottom edge), cut at
+	// the window; none if empty or out of view. A view fills it translucent, under the marker.
+	std::optional<Rect> lengthRect (const Marker&, double startSeconds, double endSeconds, const Window&,
+									Style = Style::block);
+
+	// The marker nearest to (x, y) within a fingertip; -1 if none. Only markers in
+	// the window count; seconds[i] is the time of events[i] (markers[i]) on the track.
+	// Shots only: a pos or width marker is never hit (the deck selects shots).
+	int hitTest (const std::vector<stemevents::Event>& events, const std::vector<double>& seconds, float x, float y,
+				 const Window&);
+	// The same over a marker list (named apart so that hitTest ({}, {}, ...) stays the events').
+	int hitMarker (const std::vector<Marker>& markers, const std::vector<double>& seconds, float x, float y,
+				   const Window&);
+
+	// A press that began on a marker is a tap while it stays within a
+	// fingertip of where it began; further, it is a drag (the view scrubs).
+	bool staysATap (float dx, float dy, const Window&);
+
+	int glyphIndex (Kind);
+	int glyphIndex (const stemevents::Event&);
+	// The glyph (UTF-8) of glyphIndex.
+	const char* glyphText (int index);
+	const char* glyphFor (Kind);
+	const char* glyphFor (const stemevents::Event&);
+}
