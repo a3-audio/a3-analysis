@@ -124,6 +124,12 @@ namespace eventmarkers
 	int hitMarker (const std::vector<Marker>& markers, const std::vector<double>& seconds, float x, float y,
 				   const Window&);
 
+	// The editor's selected stem (plan 11, Task 5.5): a view outlines that stem's markers of every
+	// kind, `highlightOutline` thick, so the stem being edited reads at a glance; nothing else about
+	// a marker changes. A selectedStem of -1 highlights nothing.
+	bool highlighted (const Marker&, int selectedStem);
+	float highlightOutline (const Window&);
+
 	// A press that began on a marker is a tap while it stays within a
 	// fingertip of where it began; further, it is a drag (the view scrubs).
 	bool staysATap (float dx, float dy, const Window&);

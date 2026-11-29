@@ -280,6 +280,18 @@ namespace eventmarkers
 		return glyphs[std::clamp (index, 0, glyphCount - 1)];
 	}
 
+	bool highlighted (const Marker& marker, int selectedStem)
+	{
+		return selectedStem >= 0 && marker.stem == selectedStem;
+	}
+
+	float highlightOutline (const Window& window)
+	{
+		// A hairline of the lane: thin enough to leave the letter, never under a pixel.
+		constexpr float highlightShare = 0.04f;
+		return std::max (1.0f, laneHeightOf (window.height) * highlightShare);
+	}
+
 	const char* glyphFor (Kind kind) { return glyphText (glyphIndex (kind)); }
 	const char* glyphFor (const stemevents::Event& event) { return glyphText (glyphIndex (event)); }
 }

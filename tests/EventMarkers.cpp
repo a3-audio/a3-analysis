@@ -365,3 +365,28 @@ TEST (EventMarkers, BuildIntoBuffersAnswersAsTheVectorForm)
 	EXPECT_EQ (markers.data(), memory);
 	EXPECT_EQ (markers.size(), expected.size());
 }
+
+// Plan 11, Task 5.5: the editor works on one stem; a view highlights that stem's markers of every
+// kind and leaves everything else about them as it was.
+TEST (EventMarkers, TheSelectedStemsMarkersAreHighlighted)
+{
+	Marker shotOnTwo;
+	shotOnTwo.stem = 2;
+	Marker posOnTwo = shotOnTwo;
+	posOnTwo.kind = Kind::posSet;
+	Marker widthOnOne;
+	widthOnOne.stem = 1;
+	widthOnOne.kind = Kind::widthReset;
+
+	EXPECT_TRUE (eventmarkers::highlighted (shotOnTwo, 2));
+	EXPECT_TRUE (eventmarkers::highlighted (posOnTwo, 2));
+	EXPECT_FALSE (eventmarkers::highlighted (widthOnOne, 2));
+	EXPECT_TRUE (eventmarkers::highlighted (widthOnOne, 1));
+	EXPECT_FALSE (eventmarkers::highlighted (shotOnTwo, -1)) << "no selected stem highlights nothing";
+
+	// The highlight is drawn around the marker, so the marker's own rectangle stays where it was.
+	const auto plain = eventmarkers::markerRect (shotOnTwo, 45.0, window);
+	ASSERT_TRUE (plain.has_value());
+	EXPECT_GT (eventmarkers::highlightOutline (window), 0.0f);
+	EXPECT_LT (eventmarkers::highlightOutline (window), plain->h * 0.25f) << "a hairline, not a frame that hides the letter";
+}
