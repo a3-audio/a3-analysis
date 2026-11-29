@@ -1,0 +1,612 @@
+// SPDX-FileCopyrightText: 2026 Raphael Eismann
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Moved from A³ Tunes (tests/ui/EventPanelTest.cpp and SphereRec's panel case), with the style and
+// the deck's sizes added.
+#include "EventDocument.h"
+#include "EventPanel.h"
+#include "UiTestImages.h"
+
+#include <gtest/gtest.h>
+
+#include <functional>
+#include <stdexcept>
+#include <string>
+
+namespace
+{
+a3t::Event shot(int stem, double beat)
+{
+    a3t::Event e;
+    e.type = a3t::EventType::shot;
+    e.stem = stem;
+    e.beat = beat;
+    e.origin = a3t::Origin::prepared;
+    e.seed = 7;
+    return e;
+}
+
+a3t::Event setpos(int stem, double beat, double azimuth, double elevation)
+{
+    a3t::Event e;
+    e.type = a3t::EventType::setpos;
+    e.stem = stem;
+    e.beat = beat;
+    e.azimuth = azimuth;
+    e.elevation = elevation;
+    return e;
+}
+
+juce::Image paint(EventPanel& panel)
+{
+    panel.setBounds(0, 0, 560, 330);
+    return panel.createComponentSnapshot(panel.getLocalBounds(), false, 1.0f);
+}
+} // namespace
+
+TEST(EventPanel, DisabledWithoutGridSaysWhy)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    EXPECT_TRUE(panel.reason().contains("track")) << panel.reason();
+    EXPECT_FALSE(panel.canAdd());
+
+    EventDocument doc({shot(0, 4.0)});
+    doc.select(0);
+    panel.setDocument(&doc, false);
+    EXPECT_TRUE(panel.reason().contains("grid")) << panel.reason();
+    EXPECT_FALSE(panel.canAdd());
+    EXPECT_FALSE(panel.canEdit());
+    panel.pressAdd(a3t::EventType::setpos);
+    panel.enterBeat("12");
+    EXPECT_EQ(doc.events().size(), 1u);
+    EXPECT_EQ(doc.events()[0].beat, 4.0) << "nothing edits without a grid";
+
+    // The reason is drawn, not only stored.
+    const auto image = paint(panel);
+    EXPECT_GT(uitest::pixelsUnlike(image, panel.reasonArea(), style.panel), 30);
+}
+
+TEST(EventPanel, WithoutASelectionItSaysHowToGetOne)
+{
+    EventDocument doc({});
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    EXPECT_TRUE(panel.reason().isEmpty());
+    EXPECT_TRUE(panel.canAdd()) << "adding needs no selection";
+    EXPECT_FALSE(panel.canEdit());
+    EXPECT_TRUE(panel.shownText(EventPanel::Field::header).contains("No event")) << panel.shownText(EventPanel::Field::header);
+}
+
+TEST(EventPanel, ShowsSelectedSetposFields)
+{
+    auto pos = setpos(1, 8.0, -42.0, 18.0);
+    pos.path = {{1.0, -30.0, 18.0}, {2.0, -10.0, 20.0}, {4.0, 10.0, 25.0}};
+    EventDocument doc({shot(0, 4.0), pos});
+    doc.select(1);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    panel.setBeatsPerBar(4);
+
+    EXPECT_TRUE(panel.canEdit());
+    const auto header = panel.shownText(EventPanel::Field::header);
+    EXPECT_TRUE(header.contains("Stem 2")) << header;
+    EXPECT_TRUE(header.contains("Pos set")) << header;
+    EXPECT_EQ(panel.shownText(EventPanel::Field::beat), "8");
+    EXPECT_EQ(panel.shownText(EventPanel::Field::bar), "bar 3.1");
+    EXPECT_EQ(panel.shownText(EventPanel::Field::azimuth), "-42");
+    EXPECT_EQ(panel.shownText(EventPanel::Field::elevation), "18");
+    EXPECT_EQ(panel.shownText(EventPanel::Field::path), "3 points, 4 beats");
+    EXPECT_FALSE(panel.isShown(EventPanel::Field::shape)) << "a setpos has no shape";
+    EXPECT_TRUE(panel.isShown(EventPanel::Field::azimuth));
+
+    const auto image = paint(panel);
+    EXPECT_GT(uitest::distinctColours(image), 4);
+}
+
+TEST(EventPanel, EditingBeatReordersThroughTheDocument)
+{
+    EventDocument doc({shot(0, 4.0), shot(1, 8.0)});
+    doc.select(0);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    int edits = 0;
+    panel.onEdited = [&edits] { ++edits; };
+
+    panel.enterBeat("12");
+    ASSERT_EQ(doc.events().size(), 2u);
+    EXPECT_EQ(doc.events()[1].beat, 12.0);
+    EXPECT_EQ(doc.events()[1].stem, 0);
+    EXPECT_EQ(doc.selected(), 1) << "the edited event stays selected";
+    EXPECT_EQ(doc.events()[1].origin, a3t::Origin::hand) << "an edit makes it a hand event, as in StemDeck";
+    EXPECT_TRUE(doc.canUndo());
+    EXPECT_EQ(edits, 1);
+    EXPECT_EQ(panel.shownText(EventPanel::Field::beat), "12");
+
+    panel.nudge(-4.0); // one bar back, as StemDeck's nudge keys
+    EXPECT_EQ(doc.events()[doc.selected()].beat, 8.0);
+}
+
+TEST(EventPanel, ARefusedEditIsShownAndChangesNothing)
+{
+    EventDocument doc({shot(0, 4.0), shot(0, 8.0)});
+    doc.select(0);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    const auto before = doc.events();
+
+    panel.enterBeat("8"); // stem 1 already has a shot on beat 8
+    EXPECT_EQ(doc.events(), before);
+    EXPECT_FALSE(panel.notice().isEmpty());
+    EXPECT_EQ(panel.shownText(EventPanel::Field::beat), "4") << "the field shows the event again";
+
+    panel.enterBeat("soon");
+    EXPECT_EQ(doc.events(), before);
+    EXPECT_FALSE(panel.notice().isEmpty());
+}
+
+TEST(EventPanel, AddSetposAtPlayhead)
+{
+    auto pos = setpos(2, 0.0, 90.0, 10.0);
+    EventDocument doc({pos});
+    doc.select(0);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    panel.setPlayheadBeat(9.4);
+
+    panel.pressAdd(a3t::EventType::setpos);
+    ASSERT_EQ(doc.events().size(), 2u);
+    const auto& added = doc.events()[(size_t)doc.selected()];
+    EXPECT_EQ(added.type, a3t::EventType::setpos);
+    EXPECT_EQ(added.stem, 2) << "on the shown stem";
+    EXPECT_EQ(added.beat, 9.0) << "on the nearest beat, as StemDeck places an event while it stands";
+    EXPECT_EQ(added.azimuth, 90.0) << "starting where the stem is at that beat";
+    EXPECT_EQ(added.elevation, 10.0);
+    EXPECT_EQ(added.origin, a3t::Origin::hand);
+
+    panel.setPlayheadBeat(-0.6);
+    panel.pressAdd(a3t::EventType::shot);
+    EXPECT_EQ(doc.events()[(size_t)doc.selected()].beat, 0.0) << "never before the first beat";
+    EXPECT_EQ(doc.events()[(size_t)doc.selected()].type, a3t::EventType::shot);
+}
+
+TEST(EventPanel, AddWithoutSelectionUsesTheChosenStem)
+{
+    EventDocument doc({});
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    panel.setPlayheadBeat(4.0);
+    panel.chooseStem(3);
+    panel.pressAdd(a3t::EventType::setwidth);
+    ASSERT_EQ(doc.events().size(), 1u);
+    EXPECT_EQ(doc.events()[0].stem, 3);
+    EXPECT_EQ(doc.events()[0].width, a3t::defaultWidthDegrees);
+}
+
+TEST(EventPanel, ShotFieldsEditThroughTheDocument)
+{
+    EventDocument doc({shot(1, 4.0)});
+    doc.select(0);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    ASSERT_TRUE(panel.isShown(EventPanel::Field::shape));
+    EXPECT_EQ(panel.shownText(EventPanel::Field::origin), "prepared");
+    const auto event = [&doc] { return doc.events()[(size_t)doc.selected()]; };
+
+    panel.chooseShape(a3t::Shape::ping);
+    EXPECT_EQ(event().shape, a3t::Shape::ping);
+    EXPECT_EQ(panel.shownText(EventPanel::Field::shape), "CROSS") << "ping is the pad CROSS";
+    EXPECT_EQ(panel.shownText(EventPanel::Field::origin), "hand");
+
+    panel.pressShotKey(stemevents::ShotKey::longer);
+    EXPECT_EQ(event().bars, 8.0);
+    panel.pressShotKey(stemevents::ShotKey::longer);
+    EXPECT_EQ(event().bars, 8.0) << "clamped as StemDeck's key";
+    panel.chooseBars(0.25);
+    EXPECT_EQ(event().bars, 0.25);
+
+    panel.pressShotKey(stemevents::ShotKey::faster);
+    EXPECT_EQ(event().speed, 2.0);
+    panel.chooseSpeed(0.5);
+    EXPECT_EQ(event().speed, 0.5);
+
+    panel.pressShotKey(stemevents::ShotKey::reverse);
+    EXPECT_TRUE(event().reversed);
+    panel.pressShotKey(stemevents::ShotKey::forward);
+    EXPECT_FALSE(event().reversed);
+
+    const auto seed = event().seed;
+    panel.pressNewSeed();
+    EXPECT_NE(event().seed, seed);
+
+    panel.setActive(false);
+    EXPECT_FALSE(event().active);
+
+    int steps = 0;
+    while (doc.undo())
+        ++steps;
+    EXPECT_EQ(steps, 9) << "every edit is one undo step; a clamped key is none";
+    EXPECT_EQ(doc.events()[0], shot(1, 4.0));
+}
+
+TEST(EventPanel, LengthAndTempoChoicesAreStemDecksSets)
+{
+    EXPECT_EQ(EventPanel::lengthChoices(), (std::vector<double>{0.25, 0.5, 1.0, 2.0, 4.0, 8.0}));
+    EXPECT_EQ(EventPanel::speedChoices(), (std::vector<double>{0.25, 0.5, 1.0, 2.0, 4.0}));
+}
+
+TEST(EventPanel, SetposAndWidthFieldsEditAndDeletePath)
+{
+    auto pos = setpos(0, 4.0, 0.0, 0.0);
+    pos.path = {{1.0, 20.0, 0.0}};
+    a3t::Event width;
+    width.type = a3t::EventType::setwidth;
+    width.stem = 1;
+    width.beat = 4.0;
+    width.widthPath = {{2.0, 90.0}};
+    EventDocument doc({pos, width});
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+
+    doc.select(0);
+    panel.refresh();
+    panel.enterAzimuth("190"); // wraps, as StemDeck's home does
+    EXPECT_EQ(doc.events()[0].azimuth, -170.0);
+    panel.enterElevation("120");
+    EXPECT_EQ(doc.events()[0].elevation, 90.0);
+    panel.pressDeletePath();
+    EXPECT_TRUE(doc.events()[0].path.empty());
+
+    doc.select(1);
+    panel.refresh();
+    EXPECT_EQ(panel.shownText(EventPanel::Field::path), "1 point, 2 beats");
+    panel.enterWidth("400");
+    EXPECT_EQ(doc.events()[1].width, 360.0);
+    panel.pressDeletePath();
+    EXPECT_TRUE(doc.events()[1].widthPath.empty());
+    EXPECT_EQ(panel.shownText(EventPanel::Field::path), "none");
+
+    panel.pressDeleteEvent();
+    EXPECT_EQ(doc.events().size(), 1u);
+    EXPECT_EQ(doc.selected(), -1);
+    EXPECT_TRUE(doc.undo());
+    EXPECT_EQ(doc.events().size(), 2u);
+}
+
+TEST(EventPanel, UndoAndRedoKeys)
+{
+    EventDocument doc({shot(0, 4.0)});
+    doc.select(0);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    panel.enterBeat("6");
+    panel.pressUndo();
+    EXPECT_EQ(doc.events()[0].beat, 4.0);
+    EXPECT_EQ(panel.shownText(EventPanel::Field::beat), "4");
+    panel.pressRedo();
+    EXPECT_EQ(doc.events()[0].beat, 6.0);
+}
+
+// From A³ Tunes' SphereRec suite: the REC row is the panel's.
+TEST(EventPanel, PanelRecIsRedWhenArmedAndSnapDefaultsOff)
+{
+    EventDocument doc({});
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    panel.setBounds(0, 0, 640, 400);
+    EXPECT_FALSE(panel.recArmed());
+    EXPECT_FALSE(panel.snapDivision().has_value());
+
+    bool told = false;
+    panel.onRecChanged = [&told](bool armed) { told = armed; };
+    panel.pressRec();
+    EXPECT_TRUE(panel.recArmed());
+    EXPECT_TRUE(told);
+    const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), false, 1.0f);
+    const auto area = panel.recArea();
+    ASSERT_FALSE(area.isEmpty());
+    const auto colour = image.getPixelAt(area.getX() + 3, area.getCentreY());
+    EXPECT_LT(std::abs(colour.getRed() - style.rec.getRed()) + std::abs(colour.getGreen() - style.rec.getGreen())
+                  + std::abs(colour.getBlue() - style.rec.getBlue()),
+              40)
+        << colour.toDisplayString(false).toStdString();
+
+    std::optional<double> snap;
+    panel.onSnapChanged = [&snap](std::optional<double> division) { snap = division; };
+    panel.chooseSnap(0.5);
+    EXPECT_EQ(panel.snapDivision(), std::optional<double>(0.5));
+    EXPECT_EQ(snap, std::optional<double>(0.5));
+    EXPECT_EQ(EventPanel::snapChoices(), (std::vector<double>{1.0, 0.5, 0.25}));
+    panel.chooseSnap(std::nullopt);
+    EXPECT_FALSE(panel.snapDivision().has_value());
+}
+
+namespace
+{
+bool near(juce::Colour a, juce::Colour b, int tolerance)
+{
+    return std::abs(a.getRed() - b.getRed()) + std::abs(a.getGreen() - b.getGreen())
+               + std::abs(a.getBlue() - b.getBlue())
+           < tolerance;
+}
+
+int pixelsNear(const juce::Image& image, juce::Rectangle<int> area, juce::Colour colour, int tolerance = 40)
+{
+    int count = 0;
+    area = area.getIntersection(image.getBounds());
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            count += near(image.getPixelAt(x, y), colour, tolerance) ? 1 : 0;
+    return count;
+}
+
+juce::Rectangle<int> boundsIn(const juce::Component& root, const juce::Component& child)
+{
+    return root.getLocalArea(&child, child.getLocalBounds());
+}
+
+template <typename Type>
+Type* findChild(juce::Component& root, const std::function<bool(Type&)>& matches)
+{
+    for (auto* child : root.getChildren())
+    {
+        if (auto* typed = dynamic_cast<Type*>(child); typed != nullptr && matches(*typed))
+            return typed;
+        if (auto* found = findChild<Type>(*child, matches))
+            return found;
+    }
+    return nullptr;
+}
+
+juce::Label& labelWithText(juce::Component& root, const juce::String& text)
+{
+    auto* label = findChild<juce::Label>(root, [&text](juce::Label& l) { return l.getText() == text; });
+    if (label == nullptr)
+        throw std::runtime_error(("no label " + text).toStdString());
+    return *label;
+}
+
+EditorStyle loudStyle()
+{
+    EditorStyle style;
+    style.background = juce::Colour(0xff102080);
+    style.panel = juce::Colour(0xff206020);
+    style.outline = juce::Colour(0xffff8000);
+    style.text = juce::Colour(0xffffffff);
+    style.textDim = juce::Colour(0xffffff00);
+    style.selected = juce::Colour(0xff00ffff);
+    style.rec = juce::Colour(0xffff00ff);
+    style.recIdle = juce::Colour(0xff800000);
+    style.recIdleText = juce::Colour(0xff00ff00);
+    style.stems = {juce::Colour(0xffff0000), juce::Colour(0xff00ff00), juce::Colour(0xff0000ff),
+                   juce::Colour(0xff808080)};
+    return style;
+}
+
+// What the panel draws, sampled where each style colour must show.
+void expectStyleShown(EventPanel& panel, const EditorStyle& style, int selectedStem)
+{
+    const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), false, 1.0f);
+    EXPECT_TRUE(near(image.getPixelAt(1, 1), style.panel, 12)) << "the ground";
+    const auto& stemCaption = labelWithText(panel, "Stem");
+    EXPECT_GT(pixelsNear(image, boundsIn(panel, stemCaption), style.textDim, 60), 3) << "a caption";
+    const auto& beatField = labelWithText(panel, panel.shownText(EventPanel::Field::beat));
+    EXPECT_GT(pixelsNear(image, boundsIn(panel, beatField), style.background, 12), 50) << "a field's well";
+    EXPECT_GT(pixelsNear(image, boundsIn(panel, beatField), style.outline, 60), 20) << "a field's outline";
+    const auto rec = panel.recArea();
+    EXPECT_TRUE(near(image.getPixelAt(rec.getX() + 3, rec.getCentreY()), style.recIdle, 40)) << "REC idle";
+    EXPECT_GT(pixelsNear(image, rec, style.recIdleText, 90), 3) << "REC idle text";
+    // The stem's mark beside the header.
+    const auto& header = labelWithText(panel, panel.shownText(EventPanel::Field::header));
+    const auto line = boundsIn(panel, header);
+    EXPECT_GT(pixelsNear(image, line.withX(line.getX() - line.getHeight() / 2).withWidth(line.getHeight() / 2),
+                         style.stem(selectedStem), 12),
+              5)
+        << "the stem's mark";
+    panel.pressRec();
+    const auto armed = panel.createComponentSnapshot(panel.getLocalBounds(), false, 1.0f);
+    EXPECT_TRUE(near(armed.getPixelAt(rec.getX() + 3, rec.getCentreY()), style.rec, 40)) << "REC armed";
+    panel.pressRec();
+}
+} // namespace
+
+TEST(EventPanel, PanelReadsItsStyle)
+{
+    auto pos = setpos(1, 8.0, -42.0, 18.0);
+    EventDocument doc({pos});
+    doc.select(0);
+    auto style = loudStyle();
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    panel.setBounds(0, 0, 560, 330);
+    expectStyleShown(panel, style, 1);
+
+    // A skin switch at run time: the owner changes the style and says so; nothing stays stale.
+    style.background = juce::Colour(0xff303030);
+    style.panel = juce::Colour(0xff602020);
+    style.outline = juce::Colour(0xff00ff80);
+    style.textDim = juce::Colour(0xff00ffff);
+    style.rec = juce::Colour(0xff0080ff);
+    style.recIdle = juce::Colour(0xff004000);
+    style.recIdleText = juce::Colour(0xffff00ff);
+    style.stems = {juce::Colour(0xff00ffff), juce::Colour(0xffffff00), juce::Colour(0xffff00ff),
+                   juce::Colour(0xff000000)};
+    panel.styleChanged();
+    expectStyleShown(panel, style, 1);
+}
+
+namespace
+{
+// A fingertip as a share of the panel's height. The panel is ten rows (a header, a notice and eight
+// rows of controls) in its own height, so a control can never be more than a tenth of it; less the
+// margins and the gap between rows (14 % of a row) it is 8.0 to 8.6 %, depending on rounding. 8 %
+// is that floor: no control may be smaller than a whole row's key, the most the layout can give.
+// At the deck's 300 px popup that is 24 px, at 400 px 32 px. Whether 24 px is a fingertip on the
+// deck's screen depends on its physical size, which this test cannot know (plan 11, Task 5.4).
+constexpr float fingertipShare = 0.08f;
+
+float widthOf(const juce::Font& font, const juce::String& text)
+{
+    return juce::GlyphArrangement::getStringWidth(font, text);
+}
+
+// Every text the panel shows, measured in the font and the room its control draws it with
+// (JUCE's LookAndFeel_V4 geometry): a text wider or taller than its room is cut or squashed.
+void findClippedTexts(juce::Component& component, std::vector<std::string>& clipped)
+{
+    const auto report = [&clipped](const juce::String& what, const juce::String& text, float need, float room) {
+        clipped.push_back((what + " '" + text + "' needs " + juce::String(need, 1) + " of " + juce::String(room, 1))
+                              .toStdString());
+    };
+    for (auto* child : component.getChildren())
+    {
+        if (!child->isVisible() || child->getBounds().isEmpty())
+            continue;
+        if (auto* box = dynamic_cast<juce::ComboBox*>(child))
+        {
+            auto* shown = findChild<juce::Label>(*box, [](juce::Label&) { return true; });
+            if (shown == nullptr)
+                continue;
+            const auto font = box->getLookAndFeel().getComboBoxFont(*box);
+            const auto room = shown->getBorderSize().subtractedFrom(shown->getLocalBounds()).toFloat();
+            for (int i = 0; i < box->getNumItems(); ++i)
+                if (widthOf(font, box->getItemText(i)) > room.getWidth() || font.getHeight() > room.getHeight())
+                    report("box item", box->getItemText(i), widthOf(font, box->getItemText(i)), room.getWidth());
+            continue;
+        }
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+        {
+            const auto text = label->getText();
+            const auto room = label->getBorderSize().subtractedFrom(label->getLocalBounds()).toFloat();
+            const auto font = label->getLookAndFeel().getLabelFont(*label);
+            if (text.isNotEmpty() && (widthOf(font, text) > room.getWidth() || font.getHeight() > room.getHeight()))
+                report("label", text, widthOf(font, text), room.getWidth());
+        }
+        else if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child))
+        {
+            // LookAndFeel_V4::drawToggleButton.
+            const auto size = std::min(15.0f, (float)toggle->getHeight() * 0.75f);
+            const auto room = (float)(toggle->getWidth() - juce::roundToInt(size * 1.1f) - 10 - 2);
+            const auto need = widthOf(juce::Font(juce::FontOptions(size)), toggle->getButtonText());
+            if (need > room)
+                report("toggle", toggle->getButtonText(), need, room);
+        }
+        else if (auto* button = dynamic_cast<juce::TextButton*>(child))
+        {
+            // LookAndFeel_V2::drawButtonText, which V4 keeps.
+            const auto font = button->getLookAndFeel().getTextButtonFont(*button, button->getHeight());
+            const auto yIndent = std::min(4, button->proportionOfHeight(0.3f));
+            const auto corner = std::min(button->getHeight(), button->getWidth()) / 2;
+            const auto fontHeight = juce::roundToInt(font.getHeight() * 0.6f);
+            const auto indent = std::min(fontHeight, 2 + corner / 2);
+            const auto room = (float)(button->getWidth() - 2 * indent);
+            const auto need = widthOf(font, button->getButtonText());
+            if (need > room || font.getHeight() > (float)(button->getHeight() - 2 * yIndent))
+                report("key", button->getButtonText(), need, room);
+        }
+        findClippedTexts(*child, clipped);
+    }
+}
+
+// Every control a finger presses: keys, boxes, the slider and the typed fields.
+void findSmallControls(juce::Component& panel, juce::Component& component, float least,
+                       std::vector<std::string>& small)
+{
+    for (auto* child : component.getChildren())
+    {
+        if (!child->isVisible() || child->getBounds().isEmpty())
+            continue;
+        const auto* label = dynamic_cast<juce::Label*>(child);
+        const auto pressed = dynamic_cast<juce::Button*>(child) != nullptr || dynamic_cast<juce::ComboBox*>(child) != nullptr
+                             || dynamic_cast<juce::Slider*>(child) != nullptr
+                             || (label != nullptr && label->isEditableOnSingleClick());
+        if (pressed && (float)child->getHeight() < least)
+            small.push_back((child->getName() + " " + boundsIn(panel, *child).toString() + " below "
+                             + juce::String(least, 1))
+                                .toStdString());
+        if (!pressed)
+            findSmallControls(panel, *child, least, small);
+    }
+}
+
+void expectFitsAt(EventPanel& panel, int width, int height, const std::string& state)
+{
+    panel.setBounds(0, 0, width, height);
+    std::vector<std::string> clipped, small;
+    findClippedTexts(panel, clipped);
+    findSmallControls(panel, panel, fingertipShare * (float)height, small);
+    for (const auto& text : clipped)
+        ADD_FAILURE() << state << " at " << width << "x" << height << ": " << text;
+    for (const auto& control : small)
+        ADD_FAILURE() << state << " at " << width << "x" << height << ": " << control;
+    // Nothing drawn outside the panel: every visible control lies inside it.
+    for (auto* child : panel.getChildren())
+        if (child->isVisible())
+            EXPECT_TRUE(panel.getLocalBounds().contains(child->getBounds()))
+                << state << " at " << width << "x" << height << ": " << child->getBounds().toString().toStdString();
+}
+
+a3t::Event setwidthEvent(int stem, double beat)
+{
+    a3t::Event e;
+    e.type = a3t::EventType::setwidth;
+    e.stem = stem;
+    e.beat = beat;
+    e.widthPath = {{2.0, 90.0}};
+    return e;
+}
+} // namespace
+
+TEST(EventPanel, PanelWorksAtDeckSize)
+{
+    const EditorStyle style;
+    for (const auto& [width, height] : std::vector<std::pair<int, int>>{{480, 300}, {900, 400}})
+    {
+        EventPanel panel(style);
+        expectFitsAt(panel, width, height, "no track");
+
+        auto pos = setpos(1, 8.0, -42.0, 18.0);
+        pos.path = {{1.0, -30.0, 18.0}, {2.0, -10.0, 20.0}, {4.0, 10.0, 25.0}};
+        EventDocument doc({shot(0, 4.0), pos, setwidthEvent(3, 12.0)});
+        panel.setDocument(&doc, false);
+        doc.select(0);
+        panel.refresh();
+        expectFitsAt(panel, width, height, "no grid");
+
+        panel.setDocument(&doc, true);
+        panel.setPlayheadBeat(4.0);
+        doc.select(-1);
+        panel.refresh();
+        expectFitsAt(panel, width, height, "nothing selected");
+        for (int index = 0; index < 3; ++index)
+        {
+            doc.select(index);
+            panel.refresh();
+            expectFitsAt(panel, width, height, "event " + std::to_string(index));
+        }
+        doc.select(0);
+        panel.refresh();
+        panel.enterBeat("soon");
+        ASSERT_FALSE(panel.notice().isEmpty());
+        expectFitsAt(panel, width, height, "a refusal");
+
+        std::vector<a3t::Event> full;
+        for (int i = 0; i < 512; ++i)
+            full.push_back(shot(i % 4, (double)(i / 4) * 4.0));
+        EventDocument fullDoc(full);
+        panel.setDocument(&fullDoc, true);
+        fullDoc.select(511);
+        panel.refresh();
+        expectFitsAt(panel, width, height, "512 events");
+        panel.setDocument(nullptr, false);
+    }
+}

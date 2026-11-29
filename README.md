@@ -18,6 +18,7 @@ unchanged.
 | Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
 | Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `EventScheduler` (the spatial laws, `Buses.h` and `PadState.h` they use are a3-library's `src/a3-spatial`) |
 | Event editing | `EventDocument` (the events of one track while they are edited: format checks, undo/redo with groups), `PathRecorder` (a REC gesture into a Pos or Width set's path). Imported on 2026-11-29 from A³ Tunes `e74ffe5` (history stays in a3-tunes). Plain C++ over `a3t::Event`: errors are `std::string`; saving stays with the consumer, since it needs the a3t writer, which `a3-analysis` does not link |
+| Editor widgets (`src/ui/`, target `a3-analysis-ui`) | `EventPanel` (the selected event's editor with the REC row; JUCE components over `EventDocument`, colours from a3-library's `EditorStyle`, sizes from its own height, texts set smaller rather than cut, a compact layout when narrow such as the deck's 480x300), `StemDirections` (`directionsAt`: each stem's `StemDirection` at a beat, for a3-library's `SphereView`). Moved from A³ Tunes on 2026-11-29 (plan 11, Stage 5) |
 | To the audio thread | `EventPublisher` (rebuilds the shots, position and width tables after every document change and hands them to the app's sinks; a REC gesture publishes when the app's timer calls `drain()` and once at its end), `EventBank.h` (`TripleBuffer`, `TripleBank`, `TripleTable`: lock-free and allocation-free hand-over to one audio thread; moved here from StemDeck on 2026-11-29) |
 
 ## Targets
@@ -25,7 +26,8 @@ unchanged.
 | Target | What | Links |
 |---|---|---|
 | `a3-analysis` | all of `src/` (static) | the JUCE target, `a3t-read`, the spatial laws, FFmpeg (libavformat, libavcodec, libavutil) |
-| `a3-analysis-juce` | standalone only: juce_core, juce_audio_basics, juce_audio_formats, juce_dsp | — |
+| `a3-analysis-ui` | `src/ui/` (static), only with `A3_ANALYSIS_GUI` (default: on standalone, off in a consumer) | `a3-analysis`; the JUCE target must carry juce_gui_basics |
+| `a3-analysis-juce` | standalone only: juce_core, juce_audio_basics, juce_audio_formats, juce_dsp, and juce_gui_basics with `A3_ANALYSIS_GUI` | — |
 | `a3-analysis-laws` | a3-library's `Laws`, `PurestGain` and `SpatialLaw`, only when no `a3-spatial-law` target exists | nothing (plain C++) |
 
 Submodules (initialise them one by one, never `--recursive`):
@@ -48,6 +50,10 @@ add_subdirectory(third_party/a3-analysis a3-analysis EXCLUDE_FROM_ALL)
 target_link_libraries(my-app PRIVATE a3-analysis)
 ```
 
+The editor's widgets are built only when the consumer asks for them, with a JUCE target that also
+carries juce_gui_basics: `set(A3_ANALYSIS_GUI ON)` before `add_subdirectory`, then link
+`a3-analysis-ui`. A consumer without a GUI leaves it off and stays GUI-free.
+
 A consumer that brings its own a3-mkv-format must carry it at `4528150` or newer. Older pins such as
 `ecdacf7` still have `TrackLayout::isFiveTrack` and a fixed-size `WriteRequest::stems`, and the
 analysis (`A3mkvInfo.cpp`) does not compile against them. For the same reason `tests/A3mkvFixture.h`
@@ -67,7 +73,9 @@ git submodule update --init third_party/a3-mkv-format third_party/a3-library   #
 JOBS=2 ./test.sh                                                                # build in build/, run ctest
 ```
 
-The tests are StemDeck's tests of these files. `NiStemReader` tests make their fixtures with the
+The tests are StemDeck's tests of these files. The editor widgets' tests (`a3-analysis-ui-tests`,
+from A³ Tunes) need an X display; `test.sh` sets `DISPLAY` to `:2` (the build host's Xvfb) when none
+is set. `NiStemReader` tests make their fixtures with the
 `ffmpeg` program and skip without it; `NiStemReaderOnARealFile` runs only with
 `STEMDECK_NI_STEMS_FILE` set to a real `.stem.mp4`. That variable keeps its StemDeck name for
 compatibility.

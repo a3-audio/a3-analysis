@@ -74,6 +74,18 @@ add_dependencies(a3-analysis-alloc-tests a3-analysis-gtest-stamp)
 target_compile_options(a3-analysis-alloc-tests PRIVATE -include ${gtest_stamp_header})
 gtest_discover_tests(a3-analysis-alloc-tests)
 
+# The editor's widgets (imported from A³ Tunes): components, so a runner of its own with JUCE's GUI
+# set up once in its main. test.sh points DISPLAY at the build host's Xvfb (:2) when none is set;
+# the tests are listed when ctest runs, under that display.
+if(A3_ANALYSIS_GUI)
+    add_executable(a3-analysis-ui-tests ui/UiTestMain.cpp ui/EventPanel.cpp ui/StemDirections.cpp)
+    target_include_directories(a3-analysis-ui-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
+    target_link_libraries(a3-analysis-ui-tests PRIVATE a3-analysis-ui GTest::gtest)
+    add_dependencies(a3-analysis-ui-tests a3-analysis-gtest-stamp)
+    target_compile_options(a3-analysis-ui-tests PRIVATE -include ${gtest_stamp_header})
+    gtest_discover_tests(a3-analysis-ui-tests DISCOVERY_MODE PRE_TEST)
+endif()
+
 # The event editing core (imported from A³ Tunes) is plain C++ over a3t: its own code names no JUCE
 # type, so the deck and Tunes can share it whatever their UI. a3t's own types still carry JUCE.
 add_test(NAME a3-analysis-event-core-juce-free

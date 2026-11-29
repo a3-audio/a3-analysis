@@ -18,6 +18,11 @@ endif()
 # program. That library must carry juce_core, juce_audio_basics, juce_audio_formats and juce_dsp.
 # Standalone, the library builds a JUCE library of its own for its tests.
 option(A3_ANALYSIS_ONLY "Only the library: no tests" OFF)
+# The event editor's widgets (EventPanel; directionsAt for a3-library's SphereView) are a JUCE GUI
+# target of their own, a3-analysis-ui, so a consumer without a GUI stays GUI-free. Standalone it is
+# built for the tests; a consumer that wants it sets A3_ANALYSIS_GUI=ON, and its JUCE target must
+# then also carry juce_gui_basics (A³ Tunes does so with its A3TUNES_GUI).
+option(A3_ANALYSIS_GUI "Build a3-analysis-ui, the event editor's widgets" ${PROJECT_IS_TOP_LEVEL})
 set(A3_ANALYSIS_JUCE_TARGET "" CACHE STRING
     "Existing JUCE module library target to build against (empty: build a3-analysis-juce)")
 
@@ -40,6 +45,9 @@ else()
         juce::juce_recommended_config_flags)
     target_compile_definitions(a3-analysis-juce PUBLIC JUCE_STANDALONE_APPLICATION=1
         JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    if(A3_ANALYSIS_GUI)
+        target_link_libraries(a3-analysis-juce PRIVATE juce::juce_gui_basics juce::juce_graphics juce::juce_events)
+    endif()
     target_compile_definitions(a3-analysis-juce INTERFACE $<TARGET_PROPERTY:a3-analysis-juce,COMPILE_DEFINITIONS>)
     target_include_directories(a3-analysis-juce INTERFACE $<TARGET_PROPERTY:a3-analysis-juce,INCLUDE_DIRECTORIES>)
     set(a3_analysis_juce a3-analysis-juce)
@@ -121,6 +129,17 @@ target_link_libraries(a3-analysis PUBLIC ${a3_analysis_juce} a3t-read ${a3_analy
 target_compile_options(a3-analysis PRIVATE -ffp-contract=off)
 if(TARGET juce::juce_recommended_config_flags)
     target_link_libraries(a3-analysis PRIVATE juce::juce_recommended_config_flags)
+endif()
+
+if(A3_ANALYSIS_GUI)
+    # EditorStyle.h and StemDirection.h are a3-library's (src/a3-spatial), reached through the laws'
+    # include directory; SphereView itself is compiled by whoever draws it.
+    add_library(a3-analysis-ui STATIC src/ui/EventPanel.cpp src/ui/StemDirections.cpp)
+    target_include_directories(a3-analysis-ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
+    target_link_libraries(a3-analysis-ui PUBLIC a3-analysis)
+    if(TARGET juce::juce_recommended_config_flags)
+        target_link_libraries(a3-analysis-ui PRIVATE juce::juce_recommended_config_flags)
+    endif()
 endif()
 
 if(A3_ANALYSIS_ONLY)
