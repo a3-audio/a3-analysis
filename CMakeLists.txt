@@ -91,6 +91,7 @@ add_library(a3-analysis STATIC
     src/NiStemInfo.cpp
     src/NiStemReader.cpp
     src/NiStems.cpp
+    src/PlaylistM3u.cpp
     src/SectionAnalysis.cpp
     src/Sections.cpp
     src/SpatialLaw.cpp

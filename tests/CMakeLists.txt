@@ -19,6 +19,7 @@ add_executable(a3-analysis-tests
     NiStemInfo.cpp
     NiStemReader.cpp
     NiStems.cpp
+    PlaylistM3u.cpp
     PositionEvents.cpp
     SectionFeatures.cpp
     Sections.cpp

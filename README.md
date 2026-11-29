@@ -13,7 +13,7 @@ unchanged.
 
 | Part | Files |
 |---|---|
-| Stem set reading | `StemSet`, `StemReader`, `StemNames`, `A3mkvInfo`, `A3mkvStemReader`, `A3tAdapter`, `NiStems`, `NiStemInfo`, `NiStemReader`, `LibraryPath`, `FileLock` |
+| Stem set reading | `StemSet`, `StemReader`, `StemNames`, `A3mkvInfo`, `A3mkvStemReader`, `A3tAdapter`, `NiStems`, `NiStemInfo`, `NiStemReader`, `LibraryPath`, `FileLock`, `PlaylistM3u` (extended M3U8 read and write) |
 | Tempo, bar, sections | `TempoAnalysis`, `BarPhase`, `SectionAnalysis`, `Sections`, `CachedGrid`, `GridEdit`, `AnalysisSteps.h`, `LibraryGrids`, `GridAction.h` |
 | Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
 | Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `SpatialLaw`, `Buses.h`, `EventScheduler` |
