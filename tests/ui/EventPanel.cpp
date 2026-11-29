@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include <functional>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -608,5 +609,173 @@ TEST(EventPanel, PanelWorksAtDeckSize)
         panel.refresh();
         expectFitsAt(panel, width, height, "512 events");
         panel.setDocument(nullptr, false);
+    }
+}
+
+// Plan 11, Task 5.5: the editor works on one stem, chosen by a row of stem keys.
+namespace
+{
+int keysOn(const EventPanel& panel)
+{
+    int on = 0;
+    for (int s = 0; s < a3t::numStems; ++s)
+        on += panel.stemKey(s).getToggleState() ? 1 : 0;
+    return on;
+}
+
+void expectOneKeyOn(const EventPanel& panel, const std::string& step)
+{
+    EXPECT_EQ(keysOn(panel), 1) << step;
+    EXPECT_TRUE(panel.stemKey(panel.selectedStem()).getToggleState()) << step;
+}
+} // namespace
+
+TEST(EventPanel, StemButtonsAreExactlyOneSelected)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    EXPECT_EQ(panel.selectedStem(), 0);
+    expectOneKeyOn(panel, "at the start, without a track");
+    for (int s = 0; s < a3t::numStems; ++s)
+        EXPECT_EQ(panel.stemKey(s).getButtonText(), juce::String(s + 1)) << "neutral numbers, no function names";
+
+    EventDocument doc({shot(1, 4.0)});
+    panel.setDocument(&doc, true);
+    expectOneKeyOn(panel, "with a track");
+    panel.chooseStem(2);
+    EXPECT_EQ(panel.selectedStem(), 2);
+    expectOneKeyOn(panel, "a key");
+    panel.chooseStem(2);
+    EXPECT_EQ(panel.selectedStem(), 2);
+    expectOneKeyOn(panel, "the same key again stays on");
+    panel.setSelectedStem(3);
+    EXPECT_EQ(panel.selectedStem(), 3);
+    expectOneKeyOn(panel, "the owner");
+    panel.chooseStem(-1);
+    panel.chooseStem(a3t::numStems);
+    panel.setSelectedStem(7);
+    EXPECT_EQ(panel.selectedStem(), 3) << "no such stem: the selection stays";
+    expectOneKeyOn(panel, "no such stem");
+    doc.select(0);
+    panel.refresh();
+    EXPECT_EQ(panel.selectedStem(), 1);
+    expectOneKeyOn(panel, "a marker");
+    panel.setDocument(nullptr, false);
+    expectOneKeyOn(panel, "the track closed");
+    EXPECT_EQ(panel.selectedStem(), 1);
+}
+
+TEST(EventPanel, MarkerSelectionSelectsItsStem)
+{
+    EventDocument doc({shot(0, 4.0), setpos(3, 8.0, 10.0, 0.0)});
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    std::vector<int> heard;
+    panel.onStemSelected = [&heard](int stem) { heard.push_back(stem); };
+
+    doc.select(1); // as the strip does: select, then refresh the panel
+    panel.refresh();
+    EXPECT_EQ(panel.selectedStem(), 3);
+    EXPECT_EQ(panel.shownStem(), 3);
+    EXPECT_TRUE(panel.stemKey(3).getToggleState());
+    EXPECT_EQ(heard, std::vector<int>{3}) << "the owner hears the stem change once";
+
+    panel.refresh();
+    EXPECT_EQ(heard, std::vector<int>{3}) << "no change, nothing heard";
+    doc.select(0);
+    panel.refresh();
+    EXPECT_EQ(panel.selectedStem(), 0);
+    EXPECT_EQ(heard, (std::vector<int>{3, 0}));
+}
+
+TEST(EventPanel, StemButtonClearsForeignEventSelection)
+{
+    EventDocument doc({shot(0, 4.0), setpos(2, 8.0, 10.0, 0.0)});
+    doc.select(0);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    std::vector<int> heard;
+    panel.onStemSelected = [&heard](int stem) { heard.push_back(stem); };
+    ASSERT_EQ(panel.selectedStem(), 0);
+
+    panel.chooseStem(0);
+    EXPECT_EQ(doc.selected(), 0) << "the event's own stem keeps it selected";
+    EXPECT_TRUE(heard.empty());
+
+    panel.chooseStem(2);
+    EXPECT_EQ(doc.selected(), -1) << "another stem's key clears the selection";
+    EXPECT_EQ(doc.events()[0].stem, 0) << "the event stays on its stem: the key selects, it does not move";
+    EXPECT_EQ(panel.selectedStem(), 2);
+    EXPECT_FALSE(panel.canEdit());
+    EXPECT_EQ(heard, std::vector<int>{2});
+
+    doc.select(1); // stem 2's own event
+    panel.refresh();
+    panel.chooseStem(2);
+    EXPECT_EQ(doc.selected(), 1) << "an event of the selected stem stays selected";
+
+    panel.setSelectedStem(1); // the owner: the same rule, nothing heard
+    EXPECT_EQ(doc.selected(), -1);
+    EXPECT_EQ(panel.selectedStem(), 1);
+    EXPECT_EQ(heard, std::vector<int>{2});
+    EXPECT_FALSE(doc.canUndo()) << "selecting a stem is no edit";
+}
+
+TEST(EventPanel, TitlesReplaceNumbers)
+{
+    EventDocument doc({shot(2, 4.0)});
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    // Whatever the host's file calls its stems; the panel names none itself.
+    panel.setStemTitles({"Low end", "", "Voice", ""});
+    EXPECT_EQ(panel.stemKey(0).getButtonText(), "Low end");
+    EXPECT_EQ(panel.stemKey(1).getButtonText(), "2") << "no title: the number";
+    EXPECT_EQ(panel.stemKey(2).getButtonText(), "Voice");
+    EXPECT_EQ(panel.stemKey(3).getButtonText(), "4");
+    doc.select(0);
+    panel.refresh();
+    EXPECT_TRUE(panel.shownText(EventPanel::Field::header).contains("Voice"))
+        << panel.shownText(EventPanel::Field::header);
+
+    panel.setStemTitles({});
+    EXPECT_EQ(panel.stemKey(2).getButtonText(), "3");
+    EXPECT_TRUE(panel.shownText(EventPanel::Field::header).contains("Stem 3"))
+        << panel.shownText(EventPanel::Field::header);
+
+    // A long title fits its key at the deck's size: set smaller, never clipped.
+    panel.setStemTitles({"A very long stem title", "Voice", "Low end", "Everything else"});
+    expectFitsAt(panel, 480, 300, "long titles");
+}
+
+TEST(EventPanel, StemButtonsAreFingertipsAtDeckSize)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    EventDocument doc({shot(0, 4.0)});
+    panel.setDocument(&doc, true);
+    for (const auto& [width, height] : std::vector<std::pair<int, int>>{{480, 300}, {900, 400}})
+    {
+        panel.setBounds(0, 0, width, height);
+        for (int s = 0; s < a3t::numStems; ++s)
+        {
+            const auto& key = panel.stemKey(s);
+            const auto bounds = boundsIn(panel, key);
+            EXPECT_TRUE(key.isVisible()) << s;
+            EXPECT_TRUE(panel.getLocalBounds().contains(bounds)) << s << " " << bounds.toString();
+            EXPECT_GE((float)bounds.getHeight(), fingertipShare * (float)height) << width << "x" << height << " key " << s;
+            EXPECT_GE(bounds.getWidth(), bounds.getHeight()) << width << "x" << height << " key " << s
+                                                             << ": at least as wide as tall";
+            for (int other = s + 1; other < a3t::numStems; ++other)
+                EXPECT_FALSE(bounds.intersects(boundsIn(panel, panel.stemKey(other)))) << s << " and " << other;
+        }
+        // Real numbers for the deck's review (plan 11, Task 6.0): its 768 x 1024 sheet wants 9 mm,
+        // 63 px, for a fingertip. Reported, not asserted: the panel's size there is not decided.
+        const auto key = boundsIn(panel, panel.stemKey(0));
+        std::cout << "[ stem key ] panel " << width << "x" << height << ": key " << key.getWidth() << "x"
+                  << key.getHeight() << " px; 63 px tall needs a panel about "
+                  << juce::roundToInt(63.0f * (float)height / (float)key.getHeight()) << " px tall\n";
     }
 }

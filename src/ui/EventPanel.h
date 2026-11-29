@@ -6,14 +6,16 @@
 
 #include <EditorStyle.h>
 #include <StemEvents.h>
+#include <a3t/Model.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
 
-// The editor of the selected event: its stem, beat, ACTIVE and origin, and per type the shot (shape,
+// The editor of the selected event, on the stem chosen by the row of stem keys: its beat, ACTIVE and origin, and per type the shot (shape,
 // length, tempo, direction, seed), the start direction or the width, and the path. Adds any type at
 // the playhead and deletes an event or its path; Undo and Redo. Every edit goes through the
 // EventDocument, which refuses what the format or StemDeck refuse; a refusal is shown, nothing
@@ -69,14 +71,27 @@ public:
     juce::String notice() const { return lastNotice; }
     bool canAdd() const;
     bool canEdit() const;
-    // The stem the panel shows: the selected event's, else the one chosen for adding.
+    // The stem the editor works on (plan 11, Task 5.5): a row of stem keys, exactly one on at all
+    // times. The sphere shows it in full, REC and the add keys act on it. Selecting an event (the
+    // owner selects in the document, then calls refresh) selects the event's stem; a key for
+    // another stem clears an event selection of a different stem. A key selects, it never moves
+    // an event. setSelectedStem is the owner's call (the same rule, nothing heard); onStemSelected
+    // hears what the panel changed itself, a key or a selection on another stem.
+    void setSelectedStem(int stem);
+    int selectedStem() const { return stem; }
+    std::function<void(int stem)> onStemSelected;
+    // A title per stem from the host's file, shown on its key and in the header; an empty one
+    // shows the number. The panel names no stem itself.
+    void setStemTitles(std::array<juce::String, a3t::numStems>);
+    const juce::TextButton& stemKey(int stemIndex) const;
+    // The same as selectedStem (the older name).
     int shownStem() const { return stem; }
 
     juce::String shownText(Field) const;
     bool isShown(Field) const;
     juce::Rectangle<int> reasonArea() const { return noticeLabel.getBounds(); }
 
-    // What the controls do, callable from a test.
+    // What the controls do, callable from a test. chooseStem is a stem key.
     void chooseStem(int stemIndex);
     void enterBeat(const juce::String&);
     void nudge(double beats);
@@ -134,6 +149,10 @@ private:
     class Look;
 
     const a3t::Event* selectedEvent() const;
+    bool selectStem(int stemIndex);
+    void showAll();
+    void showStemKeys();
+    juce::String stemLabel(int stemIndex) const;
     void applyColours();
     void fitTexts();
     void edit(const std::function<void(a3t::Event&)>& change);
@@ -159,7 +178,8 @@ private:
 
     juce::Label header, noticeLabel;
     juce::Label stemCaption{{}, "Stem"}, beatCaption{{}, "Beat"};
-    juce::ComboBox stemBox;
+    juce::TextButton stemKeys[a3t::numStems];
+    std::array<juce::String, a3t::numStems> stemTitles;
     juce::Label beatField, barLabel, originLabel;
     juce::TextButton barBack{"-1 bar"}, beatBack{"-1"}, beatForward{"+1"}, barForward{"+1 bar"};
     juce::ToggleButton activeToggle{"Active"};
