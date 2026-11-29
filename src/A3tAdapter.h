@@ -24,6 +24,10 @@ namespace a3tadapter
 	// the later in the input wins. Hostile values dropped or clamped.
 	std::vector<PositionEvent> positionsFrom (const std::vector<a3t::Event>&);
 
+	// The active setwidth/resetwidth events, sorted by (stem, beat); of two on one slot
+	// the later in the input wins. Widths clamped to 0..360 degrees, non-finite dropped.
+	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>&);
+
 	// `shots` as a3t shots, plus every non-shot event of `keepOthersFrom` unchanged.
 	std::vector<a3t::Event> toA3t (const stemevents::EventList& shots, const std::vector<a3t::Event>& keepOthersFrom);
 

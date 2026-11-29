@@ -40,6 +40,26 @@ namespace a3tadapter
 	};
 	static_assert (std::is_trivially_copyable_v<PositionEvent>);
 
+	// A point of a setwidth's path; `beat` is the offset from the event's own beat.
+	struct WidthPoint
+	{
+		double beat = 0.0;
+		float width = 60.0f;
+	};
+
+	// A width change of one stem (setwidth / resetwidth), in degrees 0..360; resolved on
+	// its own beside the position events. Inline bounded path, as PositionEvent.
+	struct WidthEvent
+	{
+		int stem = 0;
+		double beat = 0.0;
+		bool reset = false;   // resetwidth: back to the settings' width
+		float width = 60.0f;
+		int pathCount = 0;
+		std::array<WidthPoint, maxPathPoints> path {};
+	};
+	static_assert (std::is_trivially_copyable_v<WidthEvent>);
+
 	struct Direction
 	{
 		float azimuth = 0.0f, elevation = 0.0f;
@@ -104,6 +124,18 @@ namespace a3tadapter
 		return { at.azimuth, at.elevation };
 	}
 
+	// A setwidth's width `beatOffset` beats after its own beat: linear, no wrap (a width is
+	// not an angle round). An offset below 0 is the start value.
+	inline float samplePath (const WidthEvent& w, double beatOffset)
+	{
+		const WidthPoint start { 0.0, w.width };
+		return detail::samplePoints (w.path.data(), w.pathCount, start, std::max (0.0, beatOffset),
+									 [] (const WidthPoint& a, const WidthPoint& b, double t)
+		{
+			return WidthPoint { 0.0, (float) detail::lerp (a.width, b.width, t) };
+		}).width;
+	}
+
 	// A playhead this close below a position's beat is at it: the scheduler's start
 	// tolerance, so a shot and a setpos on one beat apply in the same block.
 	constexpr double positionTolerance = stemevents::EventScheduler::startTolerance;
@@ -130,5 +162,23 @@ namespace a3tadapter
 								 spatial::Pose settingsHome)
 	{
 		return homeAt (positions.data(), (int) positions.size(), stem, beat, settingsHome);
+	}
+
+	// The stem's width at `beat`, as homeAt for position: the last of its width events at or
+	// before the beat (positionTolerance), sampled along its path; a resetwidth, none yet, or
+	// no beat is the settings' width. Independent of the position events. No allocation.
+	inline float widthAt (const WidthEvent* widths, int count, int stem, std::optional<double> beat, float settingsWidth)
+	{
+		if (! beat)
+			return settingsWidth;
+		const auto* w = detail::inForce (widths, count, stem, *beat, positionTolerance);
+		if (w == nullptr || w->reset)
+			return settingsWidth;
+		return samplePath (*w, *beat - w->beat);
+	}
+
+	inline float widthAt (const std::vector<WidthEvent>& widths, int stem, std::optional<double> beat, float settingsWidth)
+	{
+		return widthAt (widths.data(), (int) widths.size(), stem, beat, settingsWidth);
 	}
 }

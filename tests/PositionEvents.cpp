@@ -193,3 +193,89 @@ TEST (PositionPath, NoPathBehavesAsBefore)
 	EXPECT_TRUE (isPose (homeAt (positions, 1, 12.3, settingsHome), -45.0f, 20.0f, 90.0f));
 	EXPECT_TRUE (isPose (homeAt (positions, 1, 400.0, settingsHome), 120.0f, -5.0f, 90.0f));
 }
+
+// Width events (setwidth / resetwidth, format v1.5): degrees 0..360, resolved on their
+// own beside position; the settings' width stands where none is in force.
+using a3tadapter::WidthEvent;
+using a3tadapter::widthAt;
+
+namespace
+{
+	constexpr float settingsWidth = 90.0f;
+
+	WidthEvent setwidth (int stem, double beat, float width, std::initializer_list<a3tadapter::WidthPoint> points = {})
+	{
+		WidthEvent w;
+		w.stem = stem;
+		w.beat = beat;
+		w.width = width;
+		for (const auto& point : points)
+			w.path[(size_t) w.pathCount++] = point;
+		return w;
+	}
+
+	WidthEvent resetwidth (int stem, double beat)
+	{
+		WidthEvent w;
+		w.stem = stem;
+		w.beat = beat;
+		w.reset = true;
+		return w;
+	}
+}
+
+static_assert (std::is_trivially_copyable_v<WidthEvent>, "WidthEvent lives in a TripleBank on the audio thread");
+
+TEST (StemWidth, WidthAtNoEventIsTheSettingsWidth)
+{
+	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f) };
+	EXPECT_EQ (widthAt (widths, 1, 7.0, settingsWidth), settingsWidth) << "before the first";
+	EXPECT_EQ (widthAt (widths, 2, 100.0, settingsWidth), settingsWidth) << "another stem";
+	EXPECT_EQ (widthAt ({}, 1, 100.0, settingsWidth), settingsWidth) << "none at all";
+	EXPECT_EQ (widthAt (widths, 1, std::nullopt, settingsWidth), settingsWidth) << "no grid";
+	EXPECT_EQ (WidthEvent {}.width, 60.0f);
+}
+
+TEST (StemWidth, SetwidthHoldsItsValue)
+{
+	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f), setwidth (1, 16.0, 30.0f) };
+	EXPECT_EQ (widthAt (widths, 1, 8.0, settingsWidth), 200.0f);
+	EXPECT_EQ (widthAt (widths, 1, 16.0 - stemevents::EventScheduler::startTolerance, settingsWidth), 30.0f) << "a hair below is at it";
+	EXPECT_EQ (widthAt (widths, 1, 15.9, settingsWidth), 200.0f);
+	EXPECT_EQ (widthAt (widths, 1, 400.0, settingsWidth), 30.0f);
+}
+
+TEST (StemWidth, WidthPathInterpolates)
+{
+	const std::vector<WidthEvent> widths { setwidth (1, 32.0, 360.0f, { { 8.0, 40.0f }, { 12.0, 80.0f } }), setwidth (1, 42.0, 10.0f) };
+	EXPECT_FLOAT_EQ (widthAt (widths, 1, 32.0, settingsWidth), 360.0f);
+	EXPECT_FLOAT_EQ (widthAt (widths, 1, 36.0, settingsWidth), 200.0f) << "linear in beats, no wrap: width is not an angle round";
+	EXPECT_FLOAT_EQ (widthAt (widths, 1, 41.0, settingsWidth), 50.0f);
+	EXPECT_FLOAT_EQ (widthAt (widths, 1, 42.0, settingsWidth), 10.0f) << "the next setwidth cuts the path";
+	EXPECT_FLOAT_EQ (widthAt ({ setwidth (0, 0.0, 100.0f, { { 2.0, 50.0f } }) }, 0, 10.0, settingsWidth), 50.0f) << "held after the last";
+}
+
+TEST (StemWidth, ResetwidthReturnsTheSettingsWidth)
+{
+	const std::vector<WidthEvent> widths { setwidth (2, 0.0, 300.0f, { { 8.0, 100.0f } }), resetwidth (2, 4.0), setwidth (2, 10.0, 20.0f) };
+	EXPECT_FLOAT_EQ (widthAt (widths, 2, 2.0, settingsWidth), 250.0f);
+	EXPECT_EQ (widthAt (widths, 2, 4.0, settingsWidth), settingsWidth);
+	EXPECT_EQ (widthAt (widths, 2, 9.0, settingsWidth), settingsWidth);
+	EXPECT_EQ (widthAt (widths, 2, 10.0, settingsWidth), 20.0f);
+}
+
+TEST (StemWidth, WidthIsIndependentOfPosition)
+{
+	const std::vector<PositionEvent> positions { setpos (1, 8.0, -45.0f, 20.0f), resetpos (1, 16.0) };
+	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f), setwidth (1, 12.0, 300.0f) };
+	EXPECT_TRUE (isPose (homeAt (positions, 1, 8.0, settingsHome), -45.0f, 20.0f, 90.0f)) << "homeAt keeps the settings' width";
+	EXPECT_EQ (widthAt (widths, 1, 8.0, settingsWidth), 200.0f) << "a setwidth on the setpos's beat";
+	EXPECT_TRUE (isPose (homeAt (positions, 1, 16.0, settingsHome), 30.0f, 10.0f, 90.0f));
+	EXPECT_EQ (widthAt (widths, 1, 16.0, settingsWidth), 300.0f) << "a resetpos does not reset the width";
+}
+
+TEST (StemWidth, OfTwoOnOneBeatTheLaterWins)
+{
+	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f), setwidth (1, 8.0, 100.0f) };
+	EXPECT_EQ (widthAt (widths, 1, 8.0, settingsWidth), 100.0f);
+}

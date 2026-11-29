@@ -120,6 +120,63 @@ namespace a3tadapter
 			}
 		}
 
+		float clampedWidth (double width) { return (float) std::clamp (width, a3t::minWidthDegrees, a3t::maxWidthDegrees); }
+
+		void copyPath (const std::vector<a3t::WidthPoint>& path, WidthEvent& w)
+		{
+			w.pathCount = validPrefix (path, [] (const a3t::WidthPoint& point) { return std::isfinite (point.width); });
+			for (int i = 0; i < w.pathCount; ++i)
+				w.path[(size_t) i] = { path[(size_t) i].beatOffset, clampedWidth (path[(size_t) i].width) };
+		}
+
+		std::optional<WidthEvent> widthOf (const a3t::Event& e)
+		{
+			const bool isReset = e.type == a3t::EventType::resetwidth;
+			if ((e.type != a3t::EventType::setwidth && ! isReset) || ! e.active || ! validStem (e.stem) || ! std::isfinite (e.beat))
+				return std::nullopt;
+
+			WidthEvent w;
+			w.stem = e.stem;
+			w.beat = e.beat;
+			w.reset = isReset;
+			if (isReset)
+				return w;
+			if (! std::isfinite (e.width))
+				return std::nullopt;
+			w.width = clampedWidth (e.width);
+			copyPath (e.widthPath, w);
+			return w;
+		}
+
+		// Sorted by (stem, beat); of two on one slot the later in the input wins; capped
+		// at stemevents::maxEvents. Shared by positions and widths.
+		template <typename Event, typename Convert>
+		std::vector<Event> stemTimeline (const std::vector<a3t::Event>& events, Convert convert)
+		{
+			std::vector<Event> converted;
+			for (const auto& e : events)
+				if (const auto c = convert (e))
+					converted.push_back (*c);
+
+			std::stable_sort (converted.begin(), converted.end(), [] (const Event& a, const Event& b)
+			{
+				return a.stem != b.stem ? a.stem < b.stem : a.beat < b.beat;
+			});
+
+			// Equal slots are now neighbours in input order: keep the last of each run.
+			std::vector<Event> result;
+			for (const auto& c : converted)
+			{
+				if (! result.empty() && result.back().stem == c.stem && result.back().beat == c.beat)
+					result.back() = c;
+				else
+					result.push_back (c);
+			}
+			if ((int) result.size() > stemevents::maxEvents)
+				result.resize (stemevents::maxEvents);
+			return result;
+		}
+
 		std::optional<PositionEvent> positionOf (const a3t::Event& e)
 		{
 			const bool isReset = e.type == a3t::EventType::resetpos;
@@ -153,28 +210,12 @@ namespace a3tadapter
 
 	std::vector<PositionEvent> positionsFrom (const std::vector<a3t::Event>& events)
 	{
-		std::vector<PositionEvent> positions;
-		for (const auto& e : events)
-			if (const auto p = positionOf (e))
-				positions.push_back (*p);
+		return stemTimeline<PositionEvent> (events, positionOf);
+	}
 
-		std::stable_sort (positions.begin(), positions.end(), [] (const PositionEvent& a, const PositionEvent& b)
-		{
-			return a.stem != b.stem ? a.stem < b.stem : a.beat < b.beat;
-		});
-
-		// Equal slots are now neighbours in input order: keep the last of each run.
-		std::vector<PositionEvent> result;
-		for (const auto& p : positions)
-		{
-			if (! result.empty() && result.back().stem == p.stem && result.back().beat == p.beat)
-				result.back() = p;
-			else
-				result.push_back (p);
-		}
-		if ((int) result.size() > stemevents::maxEvents)
-			result.resize (stemevents::maxEvents);
-		return result;
+	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>& events)
+	{
+		return stemTimeline<WidthEvent> (events, widthOf);
 	}
 
 	std::vector<a3t::Event> toA3t (const stemevents::EventList& shots, const std::vector<a3t::Event>& keepOthersFrom)

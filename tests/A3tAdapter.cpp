@@ -482,3 +482,74 @@ TEST (A3tAdapter, AHostilePathKeepsItsValidPrefix)
 	ASSERT_EQ (capped[0].pathCount, maxPathPoints);
 	EXPECT_DOUBLE_EQ (capped[0].path[(size_t) maxPathPoints - 1].beat, (double) maxPathPoints);
 }
+
+namespace
+{
+	a3t::Event widthEvent (int stem, double beat, double width, std::vector<a3t::WidthPoint> path = {})
+	{
+		a3t::Event e;
+		e.type = a3t::EventType::setwidth;
+		e.stem = stem;
+		e.beat = beat;
+		e.width = width;
+		e.widthPath = std::move (path);
+		return e;
+	}
+}
+
+TEST (A3tAdapter, WidthsMapWithTheirPathSortedByStemThenBeat)
+{
+	auto reset = widthEvent (1, 2.0, 999.0);
+	reset.type = a3t::EventType::resetwidth;
+	const auto widths = widthsFrom ({ widthEvent (2, 4.0, 300.0, { { 8.0, 45.0 } }), reset, widthEvent (1, 1.0, 120.5) });
+	ASSERT_EQ (widths.size(), 3u);
+	EXPECT_EQ (widths[0].stem, 1);
+	EXPECT_DOUBLE_EQ (widths[0].beat, 1.0);
+	EXPECT_FALSE (widths[0].reset);
+	EXPECT_FLOAT_EQ (widths[0].width, 120.5f);
+	EXPECT_TRUE (widths[1].reset);
+	EXPECT_EQ (widths[2].stem, 2);
+	ASSERT_EQ (widths[2].pathCount, 1);
+	EXPECT_DOUBLE_EQ (widths[2].path[0].beat, 8.0);
+	EXPECT_FLOAT_EQ (widths[2].path[0].width, 45.0f);
+}
+
+TEST (A3tAdapter, WidthClampedToDegrees)
+{
+	const auto widths = widthsFrom ({ widthEvent (0, 1.0, 400.0, { { 1.0, -5.0 }, { 2.0, 720.0 }, { 3.0, notANumber }, { 4.0, 10.0 } }),
+									  widthEvent (1, 1.0, -1.0), widthEvent (2, 1.0, notANumber), widthEvent (3, 1.0, infinity) });
+	ASSERT_EQ (widths.size(), 2u) << "a non-finite width is dropped";
+	EXPECT_FLOAT_EQ (widths[0].width, 360.0f);
+	ASSERT_EQ (widths[0].pathCount, 2) << "a NaN point ends the path";
+	EXPECT_FLOAT_EQ (widths[0].path[0].width, 0.0f);
+	EXPECT_FLOAT_EQ (widths[0].path[1].width, 360.0f);
+	EXPECT_FLOAT_EQ (widths[1].width, 0.0f);
+}
+
+TEST (A3tAdapter, WidthsFromSkipsInactiveAndOtherStems)
+{
+	auto off = widthEvent (0, 1.0, 100.0);
+	off.active = false;
+	const auto widths = widthsFrom ({ off, widthEvent (4, 1.0, 100.0), widthEvent (-1, 1.0, 100.0), widthEvent (0, notANumber, 100.0),
+									  position (0, 1.0, 10, 10), shot (0, 1.0), unknownEvent (0, 1.0), widthEvent (3, 2.0, 50.0) });
+	ASSERT_EQ (widths.size(), 1u);
+	EXPECT_EQ (widths[0].stem, 3);
+	EXPECT_TRUE (positionsFrom ({ widthEvent (0, 1.0, 100.0) }).empty()) << "and positions skip widths";
+}
+
+TEST (A3tAdapter, LaterWidthOnTheSameSlotWinsAndTheListIsCapped)
+{
+	auto reset = widthEvent (0, 4.0, 0.0);
+	reset.type = a3t::EventType::resetwidth;
+	auto widths = widthsFrom ({ widthEvent (0, 4.0, 10.0), widthEvent (0, 4.0, 99.0) });
+	ASSERT_EQ (widths.size(), 1u);
+	EXPECT_FLOAT_EQ (widths[0].width, 99.0f);
+	widths = widthsFrom ({ widthEvent (0, 4.0, 10.0), reset });
+	ASSERT_EQ (widths.size(), 1u);
+	EXPECT_TRUE (widths[0].reset);
+
+	std::vector<a3t::Event> many;
+	for (int i = 0; i < stemevents::maxEvents + 10; ++i)
+		many.push_back (widthEvent (i % 4, (double) i, 1.0));
+	EXPECT_EQ ((int) widthsFrom (many).size(), stemevents::maxEvents);
+}
