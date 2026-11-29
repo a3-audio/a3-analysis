@@ -92,8 +92,9 @@ namespace eventmarkers
 	constexpr float barShare = 0.3f, barMinWidth = 2.0f;
 
 	// The marker in its stem's lane, centred on its time: a shot in the lane's middle, a pos
-	// marker flush with the lane's top edge, a width marker with its bottom edge, each half a
-	// shot's height. None when it lies wholly outside the window -- such a marker is neither
+	// marker centred on the lane's top edge, a width marker on its bottom edge, each half a
+	// shot's height and so narrower than a shot; half of each lies outside the lane (the outer
+	// lanes' reach beyond the view, which clips them). None when it lies wholly outside the window -- such a marker is neither
 	// drawn nor hit. One at an edge is cut by it, not pushed inside.
 	std::optional<Rect> markerRect (const Marker&, double seconds, const Window&, Style = Style::block);
 	std::optional<Rect> markerRect (const stemevents::Event&, double seconds, const Window&, Style = Style::block);

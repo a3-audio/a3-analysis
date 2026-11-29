@@ -117,7 +117,8 @@ TEST (EventMarkers, PosAndWidthGetTheirGlyphs)
 	EXPECT_EQ (std::unique (glyphs.begin(), glyphs.end()), glyphs.end()) << "every kind its own glyph";
 }
 
-// Half a shot's height, flush with the lane's top edge, so the shot's middle stays free.
+// Half a shot's height, centred on the lane's top edge (2026-11-29, the maintainer): half of it
+// lies outside the lane, so a shot on the same beat, drawn over it, leaves that half visible.
 TEST (EventMarkers, PosMarkerSitsOnTheTopEdge)
 {
 	const auto block = eventmarkers::markerRect (shot (1, 0.0), 45.0, window);
@@ -125,13 +126,15 @@ TEST (EventMarkers, PosMarkerSitsOnTheTopEdge)
 	{
 		const auto rect = eventmarkers::markerRect (markerOf (kind), 45.0, window);
 		ASSERT_TRUE (rect && block);
-		EXPECT_FLOAT_EQ (rect->y, lane);
+		EXPECT_FLOAT_EQ (rect->y + rect->h * 0.5f, lane) << "centred on the top edge";
 		EXPECT_FLOAT_EQ (rect->h, block->h * 0.5f);
 		EXPECT_NEAR (rect->x + rect->w * 0.5f, 200.0f, 0.01f) << "centred on its time";
+		EXPECT_LT (rect->y, block->y - rect->h * 0.25f) << "a shot on its beat leaves part of it free";
+		EXPECT_LT (rect->w, block->w) << "narrower than a shot";
 
 		const auto bar = eventmarkers::markerRect (markerOf (kind), 45.0, window, eventmarkers::Style::bar);
 		ASSERT_TRUE (bar);
-		EXPECT_FLOAT_EQ (bar->y, lane);
+		EXPECT_FLOAT_EQ (bar->y, rect->y);
 		EXPECT_FLOAT_EQ (bar->h, rect->h);
 		EXPECT_LT (bar->w, rect->w);
 	}
@@ -144,13 +147,20 @@ TEST (EventMarkers, WidthMarkerOnTheBottomEdge)
 	{
 		const auto rect = eventmarkers::markerRect (markerOf (kind), 45.0, window);
 		ASSERT_TRUE (rect && block);
-		EXPECT_FLOAT_EQ (rect->y + rect->h, lane * 2.0f);
+		EXPECT_FLOAT_EQ (rect->y + rect->h * 0.5f, lane * 2.0f) << "centred on the bottom edge";
 		EXPECT_FLOAT_EQ (rect->h, block->h * 0.5f);
+		EXPECT_GT (rect->y + rect->h, block->y + block->h + rect->h * 0.25f) << "a shot on its beat leaves part of it free";
 	}
 	const auto pos = eventmarkers::markerRect (markerOf (Kind::posSet), 45.0, window);
 	const auto wide = eventmarkers::markerRect (markerOf (Kind::widthSet), 45.0, window);
 	EXPECT_LE (pos->y + pos->h, wide->y) << "a pos and a width marker on one beat do not overlap";
 	EXPECT_FALSE (eventmarkers::markerRect (markerOf (Kind::widthSet), 70.0, window)) << "outside the window, as a shot";
+
+	// The model does not clamp to the view: the top lane's pos marker reaches above it, the
+	// bottom lane's width marker below; the view's own bounds clip them.
+	EXPECT_LT (eventmarkers::markerRect (markerOf (Kind::posSet, 0), 45.0, window)->y, 0.0f);
+	const auto last = eventmarkers::markerRect (markerOf (Kind::widthSet, 3), 45.0, window);
+	EXPECT_GT (last->y + last->h, height);
 }
 
 // A shot runs its length in bars, as MotionLite starts it (shotLengthBeats): the tempo step
@@ -249,9 +259,10 @@ TEST (EventMarkers, LengthBandSitsInItsMarkersBand)
 		EXPECT_GE (band->y, block->y);
 		EXPECT_LE (band->y + band->h, block->y + block->h) << "within the marker's band";
 	}
-	EXPECT_FLOAT_EQ (eventmarkers::lengthRect (markerOf (Kind::posSet), 44.0, 48.0, window)->y, lane);
+	const auto top = eventmarkers::lengthRect (markerOf (Kind::posSet), 44.0, 48.0, window);
+	EXPECT_FLOAT_EQ (top->y + top->h * 0.5f, lane) << "on the top edge, as its marker";
 	const auto bottom = eventmarkers::lengthRect (markerOf (Kind::widthSet), 44.0, 48.0, window);
-	EXPECT_FLOAT_EQ (bottom->y + bottom->h, lane * 2.0f);
+	EXPECT_FLOAT_EQ (bottom->y + bottom->h * 0.5f, lane * 2.0f);
 
 	EXPECT_FALSE (eventmarkers::lengthRect (markerOf (Kind::posSet), 10.0, 30.0, window)) << "wholly before the window";
 	EXPECT_FALSE (eventmarkers::lengthRect (markerOf (Kind::posSet), 44.0, 44.0, window)) << "no length";

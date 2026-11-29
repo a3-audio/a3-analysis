@@ -42,15 +42,18 @@ namespace eventmarkers
 		}
 		float shotHeightOf (float height) { return laneHeightOf (height) * heightShare; }
 
-		// The y of a band of height h in the marker's place in its lane.
+		// The y of a band of height h in the marker's place: a shot's in its lane's middle, a pos's
+		// and a width's centred on the lane's top or bottom edge, half outside the lane (2026-11-29),
+		// so a shot on the same beat, drawn over it, leaves that half visible. Not clamped: the
+		// view's bounds clip the outer lanes' markers.
 		float bandTop (Band band, int stem, float h, float height)
 		{
 			const auto top = laneTopOf (stem, height);
 			const auto laneHeight = laneHeightOf (height);
 			switch (band)
 			{
-				case Band::top: return top;
-				case Band::bottom: return top + laneHeight - h;
+				case Band::top: return top - h * 0.5f;
+				case Band::bottom: return top + laneHeight - h * 0.5f;
 				case Band::middle: break;
 			}
 			return top + (laneHeight - h) * 0.5f;
