@@ -6,6 +6,7 @@
 #include "EventDocument.h"
 #include "EventPublisher.h"
 #include "EventSaveTarget.h"
+#include "SphereRec.h"
 #include "StemEventsFile.h"
 
 #include <a3t/Json.h>   // a3t::Status
@@ -110,6 +111,31 @@ public:
 	// shots only); empty when it can, and with no track. The document refuses such an edit with it.
 	std::string cannotKeep (a3t::EventType) const;
 
+	// 3D REC from an editor (StemDeck's sheet): the blob in the sphere or the width slider, from
+	// press to release one undo step, by SphereRec's rules -- playing, the value is recorded into the
+	// selected Pos set's (Width set's) path at the playhead; standing, it becomes that event's start
+	// value; nothing of that kind selected, one is put on `stem` at the playhead and selected. While a
+	// gesture is open the document's group holds the publish back: the caller's timer calls drain()
+	// (and recTick, so a held blob keeps recording). Every other change (record, change,
+	// changeDocument, undo, redo), a load and an unload end an open gesture first. False from
+	// recPress, with recNotice() saying why, when nothing could be edited (no playhead beat, a kind
+	// this set's file cannot keep).
+	bool recPress (SphereRec::Target, SphereRec::Value, double playheadBeat, bool playing, int stem, double nowSeconds);
+	void recMove (SphereRec::Value, double playheadBeat, double nowSeconds);
+	void recTick (double playheadBeat, double nowSeconds);
+	void recRelease (double nowSeconds);
+	bool recPressed() const { return rec.pressed(); }
+	juce::String recNotice() const { return rec.notice(); }
+	// The grid recorded points snap to, in beats (PathRecorder); nullopt: free.
+	void setRecSnap (std::optional<double> divisionBeats) { rec.setSnap (divisionBeats); }
+	std::optional<double> recSnap() const { return rec.snap(); }
+	// The caller's timer while a REC gesture is open: hands what waits to the motion. True if it did.
+	bool drain() { return publisher.drain(); }
+	// How often the document reached the motion (the publisher's count), for tests and diagnostics.
+	long long publishCount() const { return publisher.publishCount(); }
+	// The editor's selection in the document (not an edit: no step, nothing saved); -1 for none.
+	void selectInDocument (int index) { doc.select (index); }
+
 	// One step per accepted record, change or document change; cleared by load and unload.
 	bool undo (double nowSeconds);
 	bool redo (double nowSeconds);
@@ -173,6 +199,15 @@ private:
 	void startDocument (const stemevents::EventList& shots, const std::vector<a3t::Event>& others);
 	void changed (double nowSeconds);
 	void markDirty (double nowSeconds);
+	void endRecGesture (double nowSeconds);
+	// Counts the document's change notices, so a REC call knows whether it changed anything.
+	struct EditCount : EventDocument::Listener
+	{
+		long long notices = 0;
+		void documentChanged (EventDocument::Notice) override { ++notices; }
+	};
+	template <typename Call>
+	void recCall (Call&&, double nowSeconds);
 	void save();
 	void loadA3mkv (const juce::File& track, stemevents::EventList& shots);
 	std::optional<juce::String> a3mkvNote() const;
@@ -205,4 +240,7 @@ private:
 	const a3tadapter::PositionTable* publishedPositions = nullptr;
 	// After doc and the members its sinks touch; it owns the tables (about 0.28 MB each).
 	EventPublisher publisher;
+	EditCount edits;
+	// After doc (it holds it): destroyed first, its destructor closes an open gesture.
+	SphereRec rec { doc };
 };

@@ -18,7 +18,7 @@ endif()
 # program. That library must carry juce_core, juce_audio_basics, juce_audio_formats and juce_dsp.
 # Standalone, the library builds a JUCE library of its own for its tests.
 option(A3_ANALYSIS_ONLY "Only the library: no tests" OFF)
-# The event editor's widgets (EventPanel; directionsAt for a3-library's SphereView) are a JUCE GUI
+# The event editor's widgets (EventPanel) are a JUCE GUI
 # target of their own, a3-analysis-ui, so a consumer without a GUI stays GUI-free. Standalone it is
 # built for the tests; a consumer that wants it sets A3_ANALYSIS_GUI=ON, and its JUCE target must
 # then also carry juce_gui_basics (A³ Tunes does so with its A3TUNES_GUI).
@@ -115,6 +115,8 @@ add_library(a3-analysis STATIC
     src/SectionAnalysis.cpp
     src/Sections.cpp
     src/ShotRecorder.cpp
+    src/SphereRec.cpp
+    src/StemDirections.cpp
     src/StemEvents.cpp
     src/StemEventsFile.cpp
     src/StemNames.cpp
@@ -133,11 +135,17 @@ if(TARGET juce::juce_recommended_config_flags)
 endif()
 
 if(A3_ANALYSIS_GUI)
-    # EditorStyle.h and StemDirection.h are a3-library's (src/a3-spatial), reached through the laws'
-    # include directory; SphereView itself is compiled by whoever draws it.
-    add_library(a3-analysis-ui STATIC src/ui/EventPanel.cpp src/ui/StemDirections.cpp)
+    # EditorStyle.h and StemKeys.h are a3-library's (src/a3-spatial), reached through the laws'
+    # include directory; SphereView itself is compiled by whoever draws it. The panel's stem row is
+    # a3-library's StemKeys: from a consumer's a3-spatial-view when it has one, else compiled here.
+    add_library(a3-analysis-ui STATIC src/ui/EventPanel.cpp)
     target_include_directories(a3-analysis-ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
     target_link_libraries(a3-analysis-ui PUBLIC a3-analysis)
+    if(TARGET a3-spatial-view)
+        target_link_libraries(a3-analysis-ui PUBLIC a3-spatial-view)
+    else()
+        target_sources(a3-analysis-ui PRIVATE ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-spatial/StemKeys.cpp)
+    endif()
     if(TARGET juce::juce_recommended_config_flags)
         target_link_libraries(a3-analysis-ui PRIVATE juce::juce_recommended_config_flags)
     endif()

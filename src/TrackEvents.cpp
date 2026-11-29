@@ -216,17 +216,21 @@ TrackEvents::TrackEvents (Motion m)
 						[this] (const a3tadapter::WidthTable& table) { homesPublished (*publishedPositions, table); } })
 {
 	silent = false;
-	// Assigning a new document keeps this rule (EventDocument::setKindRule).
+	// Assigning a new document keeps this rule (EventDocument::setKindRule) and its listeners.
 	doc.setKindRule ([this] (a3t::EventType type) { return cannotKeep (type); });
+	doc.addListener (&edits);
 }
 
 TrackEvents::~TrackEvents()
 {
+	rec.release();
+	doc.removeListener (&edits);
 	flush();
 }
 
 void TrackEvents::load (const juce::File& firstStemFile)
 {
+	rec.release();
 	flush();
 	a3mkv.reset();
 	target.reset();
@@ -252,6 +256,7 @@ void TrackEvents::load (const juce::File& firstStemFile)
 
 void TrackEvents::unload()
 {
+	rec.release();
 	flush();
 	eventsFile = juce::File();
 	a3mkv.reset();
@@ -306,6 +311,7 @@ TrackEvents::Record TrackEvents::record (const std::optional<stemevents::Event>&
 		return Record::notRecording;
 	if (! event)
 		return Record::noGrid;
+	endRecGesture (nowSeconds);
 
 	// The deck's rules: the slot (1e-6), then the cap; the publisher has sent it when add returns.
 	switch (doc.add (a3tadapter::toA3tShot (*event)).result)
@@ -323,6 +329,7 @@ TrackEvents::Record TrackEvents::record (const std::optional<stemevents::Event>&
 // document operation; its result can: the shots it leaves become the document's, as one step.
 bool TrackEvents::change (const std::function<bool (stemevents::EventList&)>& edit, double nowSeconds)
 {
+	endRecGesture (nowSeconds);
 	scratch = events;
 	if (! edit (scratch))
 		return false;
@@ -341,6 +348,7 @@ const EventDocument& TrackEvents::document() const { return doc; }
 
 bool TrackEvents::changeDocument (const std::function<bool (EventDocument&)>& edit, double nowSeconds)
 {
+	endRecGesture (nowSeconds);
 	if (! edit (doc))
 		return false;
 	jassert (! doc.inGroup());   // a group left open would hold its publish back
@@ -350,6 +358,7 @@ bool TrackEvents::changeDocument (const std::function<bool (EventDocument&)>& ed
 
 bool TrackEvents::undo (double nowSeconds)
 {
+	endRecGesture (nowSeconds);
 	if (! doc.undo())
 		return false;
 	changed (nowSeconds);
@@ -358,10 +367,50 @@ bool TrackEvents::undo (double nowSeconds)
 
 bool TrackEvents::redo (double nowSeconds)
 {
+	endRecGesture (nowSeconds);
 	if (! doc.redo())
 		return false;
 	changed (nowSeconds);
 	return true;
+}
+
+// A REC call changed the document if the document said so: then it is saved like any change.
+template <typename Call>
+void TrackEvents::recCall (Call&& call, double nowSeconds)
+{
+	const auto before = edits.notices;
+	call();
+	if (edits.notices != before)
+		changed (nowSeconds);
+}
+
+bool TrackEvents::recPress (SphereRec::Target target, SphereRec::Value value, double playheadBeat, bool playing, int stem,
+							double nowSeconds)
+{
+	auto pressed = false;
+	recCall ([&] { pressed = rec.press (target, value, playheadBeat, playing, stem); }, nowSeconds);
+	return pressed;
+}
+
+void TrackEvents::recMove (SphereRec::Value value, double playheadBeat, double nowSeconds)
+{
+	recCall ([&] { rec.move (value, playheadBeat); }, nowSeconds);
+}
+
+void TrackEvents::recTick (double playheadBeat, double nowSeconds)
+{
+	recCall ([&] { rec.tick (playheadBeat); }, nowSeconds);
+}
+
+void TrackEvents::recRelease (double nowSeconds)
+{
+	recCall ([&] { rec.release(); }, nowSeconds);
+}
+
+void TrackEvents::endRecGesture (double nowSeconds)
+{
+	if (rec.pressed())
+		recRelease (nowSeconds);
 }
 
 std::string TrackEvents::cannotKeep (a3t::EventType type) const

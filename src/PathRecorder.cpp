@@ -204,3 +204,16 @@ bool PathRecorder::stop(const std::string& reason)
     why = reason;
     return false;
 }
+
+std::vector<double> PathRecorder::snapChoices()
+{
+    return {1.0, 0.5, 0.25};
+}
+
+// A step of d beats is a 1/(4/d) note: a beat is a quarter.
+std::string PathRecorder::snapName(double divisionBeats)
+{
+    if (!(divisionBeats > 0.0))
+        return {};
+    return "1/" + std::to_string((long long)std::llround(4.0 / divisionBeats));
+}

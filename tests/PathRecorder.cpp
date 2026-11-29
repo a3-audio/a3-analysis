@@ -253,3 +253,12 @@ TEST(PathRecorder, SnapOffKeepsFreePositions)
     EXPECT_NEAR(path[0].beatOffset, 0.37, 1e-12);
     EXPECT_NEAR(path[1].beatOffset, 0.91, 1e-12);
 }
+
+// What an editor offers (EventPanel's snap box, StemDeck's SNAP key): one list, named as note values.
+TEST(PathRecorder, SnapChoicesAndTheirNames)
+{
+    EXPECT_EQ(PathRecorder::snapChoices(), (std::vector<double>{1.0, 0.5, 0.25}));
+    EXPECT_EQ(PathRecorder::snapName(1.0), "1/4");
+    EXPECT_EQ(PathRecorder::snapName(0.5), "1/8");
+    EXPECT_EQ(PathRecorder::snapName(0.25), "1/16");
+}

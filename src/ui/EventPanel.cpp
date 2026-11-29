@@ -3,6 +3,7 @@
 #include "EventPanel.h"
 
 #include <MotionLite.h>
+#include <PathRecorder.h>
 #include <a3t/Model.h>
 
 #include <algorithm>
@@ -24,7 +25,7 @@ constexpr float disabledAlpha = 0.35f; // as a disabled key draws
 // A stem key's width in the stem row, against the caption's 1: at the deck's 480 x 300 the keys
 // are about twice as wide as tall, never narrower than tall.
 constexpr float stemKeyWeight = 0.8f;
-static_assert(a3t::numStems == 4, "the stem row lays out four keys");
+static_assert(a3t::numStems == StemKeys::count, "the stem row (a3-library's StemKeys) has a key per stem");
 
 // The panel's own names for the stems, as A³ Tunes' strip rows and StemDeck's decks count them.
 juce::String stemName(int stem)
@@ -32,13 +33,8 @@ juce::String stemName(int stem)
     return "Stem " + juce::String(stem + 1);
 }
 
-constexpr int stemKeyGroup = 13;
-
 // StemDeck's pad names (OneShotKeys.cpp): ping is the pad CROSS, the file keeps "ping".
 const char* const shapeNames[] = {"ORBIT", "CROSS", "RISE", "SCAT"};
-
-// The grid of recorded points: a 1/4 note is a beat.
-const char* const snapNames[] = {"1/4", "1/8", "1/16"};
 
 const a3t::EventType addTypes[] = {a3t::EventType::shot, a3t::EventType::setpos, a3t::EventType::resetpos,
                                    a3t::EventType::setwidth, a3t::EventType::resetwidth};
@@ -260,7 +256,7 @@ std::vector<double> EventPanel::speedChoices()
 
 std::vector<double> EventPanel::snapChoices()
 {
-    return {1.0, 0.5, 0.25};
+    return PathRecorder::snapChoices();
 }
 
 EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), look(std::make_unique<Look>())
@@ -276,13 +272,8 @@ EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), loo
     elevationField.onTextChange = [this] { enterElevation(elevationField.getText()); };
     widthField.onTextChange = [this] { enterWidth(widthField.getText()); };
 
-    for (int s = 0; s < a3t::numStems; ++s)
-    {
-        stemKeys[s].setRadioGroupId(stemKeyGroup);
-        stemKeys[s].setClickingTogglesState(true);
-        stemKeys[s].onClick = [this, s] { chooseStem(s); };
-        addAndMakeVisible(stemKeys[s]);
-    }
+    stemRow.onPressed = [this](int s) { chooseStem(s); };
+    addAndMakeVisible(stemRow);
     showStemKeys();
 
     barBack.onClick = [this] { nudge(-(double)beatsPerBar); };
@@ -319,7 +310,7 @@ EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), loo
     recButton.onClick = [this] { pressRec(); };
     snapButton.onClick = [this] { chooseSnap(snapDivision() ? std::nullopt : std::optional<double>(snapChoices()[(size_t)(snapBox.getSelectedId() - choiceIdBase)])); };
     for (size_t i = 0; i < snapChoices().size(); ++i)
-        snapBox.addItem(snapNames[i], choiceIdBase + (int)i);
+        snapBox.addItem(PathRecorder::snapName(snapChoices()[i]), choiceIdBase + (int)i);
     snapBox.setSelectedId(choiceIdBase + (int)snapChoices().size() - 1, juce::dontSendNotification); // 1/16
     snapBox.onChange = [this] { chooseSnap(snapChoices()[(size_t)(snapBox.getSelectedId() - choiceIdBase)]); };
     widthSlider.setRange(a3t::minWidthDegrees, a3t::maxWidthDegrees, 1.0);
@@ -387,14 +378,7 @@ void EventPanel::applyColours()
     }
     for (auto& button : shapeButtons)
         button.setColour(juce::TextButton::buttonOnColourId, style.selected);
-    // A stem key in its stem's colour: the number in it when off, filled with it when on.
-    for (int s = 0; s < a3t::numStems; ++s)
-    {
-        stemKeys[s].setColour(juce::TextButton::buttonColourId, style.background);
-        stemKeys[s].setColour(juce::TextButton::textColourOffId, style.stem(s));
-        stemKeys[s].setColour(juce::TextButton::buttonOnColourId, style.stem(s));
-        stemKeys[s].setColour(juce::TextButton::textColourOnId, style.background);
-    }
+    stemRow.styleChanged();
     for (auto* button : {&forwardButton, &reverseButton})
         button->setColour(juce::TextButton::buttonOnColourId, style.selected);
     recButton.setColour(juce::TextButton::buttonColourId, style.recIdle);
@@ -481,12 +465,8 @@ juce::String EventPanel::stemLabel(int stemIndex) const
 
 void EventPanel::showStemKeys()
 {
-    for (int s = 0; s < a3t::numStems; ++s)
-    {
-        const auto& title = stemTitles[(size_t)s];
-        stemKeys[s].setButtonText(title.isNotEmpty() ? title : juce::String(s + 1));
-        stemKeys[s].setToggleState(s == stem, juce::dontSendNotification);
-    }
+    stemRow.setTitles(stemTitles);
+    stemRow.setSelected(stem);
 }
 
 void EventPanel::showFields()
@@ -577,8 +557,7 @@ void EventPanel::showAvailability()
         deletePathButton.setEnabled(false);
     for (auto* label : {&beatField, &azimuthField, &elevationField, &widthField})
         label->setEditable(editable, editable, false);
-    for (auto& key : stemKeys)
-        key.setEnabled(document != nullptr);
+    stemRow.setKeysEnabled(document != nullptr);
     for (auto& button : addButtons)
         button.setEnabled(canAdd());
     if (!canAdd() && recArmed())
@@ -726,7 +705,7 @@ void EventPanel::setStemTitles(std::array<juce::String, a3t::numStems> titles)
 
 const juce::TextButton& EventPanel::stemKey(int stemIndex) const
 {
-    return stemKeys[juce::jlimit(0, a3t::numStems - 1, stemIndex)];
+    return stemRow.key(stemIndex);
 }
 
 void EventPanel::enterBeat(const juce::String& text)
@@ -980,8 +959,8 @@ void EventPanel::resized()
     header.setBounds(next().withTrimmedLeft(gap * 2));
     noticeLabel.setBounds(next());
     layRow(next(),
-           {{&stemCaption, 1.0f}, {&stemKeys[0], stemKeyWeight}, {&stemKeys[1], stemKeyWeight},
-            {&stemKeys[2], stemKeyWeight}, {&stemKeys[3], stemKeyWeight}, {&activeToggle, 1.4f}, {&originLabel, 1.2f}},
+           {{&stemCaption, 1.0f}, {&stemRow, stemKeyWeight * (float)StemKeys::count}, {&activeToggle, 1.4f},
+            {&originLabel, 1.2f}},
            gap);
     layRow(next(),
            {{&beatCaption, 1.0f}, {&beatField, 1.4f}, {&barLabel, 1.2f}, {&barBack, 1.0f}, {&beatBack, 0.8f},

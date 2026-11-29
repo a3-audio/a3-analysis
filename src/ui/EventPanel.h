@@ -5,6 +5,7 @@
 #include "EventDocument.h"
 
 #include <EditorStyle.h>
+#include <StemKeys.h>
 #include <StemEvents.h>
 #include <a3t/Model.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -178,7 +179,7 @@ private:
 
     juce::Label header, noticeLabel;
     juce::Label stemCaption{{}, "Stem"}, beatCaption{{}, "Beat"};
-    juce::TextButton stemKeys[a3t::numStems];
+    StemKeys stemRow{style};
     std::array<juce::String, a3t::numStems> stemTitles;
     juce::Label beatField, barLabel, originLabel;
     juce::TextButton barBack{"-1 bar"}, beatBack{"-1"}, beatForward{"+1"}, barForward{"+1 bar"};

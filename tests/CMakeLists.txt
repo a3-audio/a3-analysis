@@ -35,6 +35,8 @@ add_executable(a3-analysis-tests
     SectionFeatures.cpp
     Sections.cpp
     ShotRecorder.cpp
+    SphereRec.cpp
+    StemDirections.cpp
     StemEvents.cpp
     StemEventsFile.cpp
     StemNames.cpp
@@ -42,6 +44,7 @@ add_executable(a3-analysis-tests
     TrackEvents.cpp
     TrackEventsA3mkv.cpp
     TrackEventsOnDocument.cpp
+    TrackEventsRec.cpp
     TrackEventsSave.cpp
     WaveformColumns.cpp
     WaveformScale.cpp)
@@ -83,7 +86,7 @@ gtest_discover_tests(a3-analysis-alloc-tests)
 # set up once in its main. test.sh points DISPLAY at the build host's Xvfb (:2) when none is set;
 # the tests are listed when ctest runs, under that display.
 if(A3_ANALYSIS_GUI)
-    add_executable(a3-analysis-ui-tests ui/UiTestMain.cpp ui/EventPanel.cpp ui/StemDirections.cpp)
+    add_executable(a3-analysis-ui-tests ui/UiTestMain.cpp ui/EventPanel.cpp)
     target_include_directories(a3-analysis-ui-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
     target_link_libraries(a3-analysis-ui-tests PRIVATE a3-analysis-ui GTest::gtest)
     add_dependencies(a3-analysis-ui-tests a3-analysis-gtest-stamp)

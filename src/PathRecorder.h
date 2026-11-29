@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 // One 3D REC gesture into the path of a Pos set (directions) or a Width set (widths). Points are
 // stored relative to the event's beat, strictly increasing. Free (snap off, the default) they are
@@ -24,6 +25,11 @@ public:
 
     explicit PathRecorder(EventDocument&);
     ~PathRecorder();
+
+    // The grid steps an editor offers, coarsest first: 1/4, 1/8, 1/16 in beats.
+    static std::vector<double> snapChoices();
+    // A step's name as a note value ("1/4" for a beat, "1/16" for a quarter of one).
+    static std::string snapName(double divisionBeats);
 
     // The grid step in beats (1/4 note = 1 beat, 1/8 = 0.5, 1/16 = 0.25); nullopt: free.
     void setSnap(std::optional<double> divisionBeats);
