@@ -16,26 +16,26 @@ unchanged.
 | Stem set reading | `StemSet`, `StemReader`, `StemNames`, `A3mkvInfo`, `A3mkvStemReader`, `A3tAdapter`, `NiStems`, `NiStemInfo`, `NiStemReader`, `LibraryPath`, `FileLock`, `PlaylistM3u` (extended M3U8 read and write) |
 | Tempo, bar, sections | `TempoAnalysis`, `BarPhase`, `SectionAnalysis`, `Sections`, `CachedGrid`, `GridEdit`, `AnalysisSteps.h`, `LibraryGrids`, `GridAction.h` |
 | Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
-| Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `SpatialLaw`, `Buses.h`, `EventScheduler` |
+| Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `EventScheduler` (the spatial laws, `Buses.h` and `PadState.h` they use are a3-library's `src/a3-spatial`) |
 
 ## Targets
 
 | Target | What | Links |
 |---|---|---|
-| `a3-analysis` | all of `src/` (static) | the JUCE target, `a3t-read`, the gain laws, FFmpeg (libavformat, libavcodec, libavutil) |
+| `a3-analysis` | all of `src/` (static) | the JUCE target, `a3t-read`, the spatial laws, FFmpeg (libavformat, libavcodec, libavutil) |
 | `a3-analysis-juce` | standalone only: juce_core, juce_audio_basics, juce_audio_formats, juce_dsp | — |
-| `a3-analysis-laws` | a3-library's `Laws` and `PurestGain`, only when no `a3-engine-core` target exists | nothing (plain C++) |
+| `a3-analysis-laws` | a3-library's `Laws`, `PurestGain` and `SpatialLaw`, only when no `a3-spatial-law` target exists | nothing (plain C++) |
 
 Submodules (initialise them one by one, never `--recursive`):
 
 - `third_party/a3-mkv-format`: the `.a3mkv` reader (`a3t-read`) and, for the test fixtures, the writer (`a3t`).
-- `third_party/a3-library`: only for `a3-engine/Laws.h` (`SpatialLaw`). Its own IEM submodule is not needed.
+- `third_party/a3-library`: only for its plain-C++ spatial laws (`src/a3-spatial`: `SpatialLaw`, `Buses.h`, `PadState.h`) and the gain laws under them. Its own IEM submodule is not needed.
 
 ### JUCE and the shared libraries: the consumer's
 
 A consumer creates its JUCE module library first (with at least juce_core, juce_audio_basics,
 juce_audio_formats and juce_dsp) and names it. If it already added a3-library (target
-`a3-engine-core`) or a3-mkv-format (target `a3t-read`), add those **before** this directory: the
+`a3-spatial-law`) or a3-mkv-format (target `a3t-read`), add those **before** this directory: the
 analysis then links the consumer's targets instead of building its own, so the program carries one
 copy of each.
 

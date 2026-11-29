@@ -56,19 +56,25 @@ if(NOT TARGET a3t-read)
     add_subdirectory(${A3_ANALYSIS_MKV_FORMAT_DIR} a3-mkv-format EXCLUDE_FROM_ALL)
 endif()
 
-# SpatialLaw needs a3-library's gain laws (a3-engine/Laws.h) and nothing else of it. A consumer that
-# added a3-library first shares its a3-engine-core; otherwise the two files are compiled here, so
-# a3-library's IEM submodule never has to be initialised.
-if(TARGET a3-engine-core)
-    set(a3_analysis_laws a3-engine-core)
+# The spatial laws, the buses and the pad state are a3-library's (src/a3-spatial, target
+# a3-spatial-law: plain C++ over its gain laws). A consumer that added a3-library first shares its
+# a3-spatial-law; otherwise the three files are compiled here, so a3-library's IEM submodule never
+# has to be initialised.
+if(TARGET a3-spatial-law)
+    set(a3_analysis_laws a3-spatial-law)
 else()
-    if(NOT EXISTS ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-engine/Laws.cpp)
-        message(FATAL_ERROR "third_party/a3-library is not initialised: git submodule update --init third_party/a3-library (not --recursive)")
+    if(NOT EXISTS ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-spatial/SpatialLaw.cpp)
+        message(FATAL_ERROR "third_party/a3-library is not initialised or older than its src/a3-spatial: git submodule update --init third_party/a3-library (not --recursive)")
     endif()
     add_library(a3-analysis-laws STATIC
         ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-engine/Laws.cpp
-        ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-engine/PurestGain.cpp)
-    target_include_directories(a3-analysis-laws PUBLIC ${A3_ANALYSIS_LIBRARY_DIR}/src)
+        ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-engine/PurestGain.cpp
+        ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-spatial/SpatialLaw.cpp)
+    target_include_directories(a3-analysis-laws PUBLIC ${A3_ANALYSIS_LIBRARY_DIR}/src
+        ${A3_ANALYSIS_LIBRARY_DIR}/src/a3-spatial)
+    # As when it was compiled into a3-analysis: the same numbers on every machine (see below).
+    set_source_files_properties(${A3_ANALYSIS_LIBRARY_DIR}/src/a3-spatial/SpatialLaw.cpp
+        TARGET_DIRECTORY a3-analysis-laws PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     set(a3_analysis_laws a3-analysis-laws)
 endif()
 
@@ -94,7 +100,6 @@ add_library(a3-analysis STATIC
     src/PlaylistM3u.cpp
     src/SectionAnalysis.cpp
     src/Sections.cpp
-    src/SpatialLaw.cpp
     src/StemEvents.cpp
     src/StemEventsFile.cpp
     src/StemNames.cpp

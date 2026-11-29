@@ -9,7 +9,6 @@ add_executable(a3-analysis-tests
     AnalysisCache.cpp
     AnalysisSteps.cpp
     BarPhase.cpp
-    Buses.cpp
     CachedGrid.cpp
     EventScheduler.cpp
     GridEdit.cpp
@@ -24,7 +23,6 @@ add_executable(a3-analysis-tests
     PosesAgreeWithTheFormat.cpp
     SectionFeatures.cpp
     Sections.cpp
-    SpatialLaw.cpp
     StemEvents.cpp
     StemEventsFile.cpp
     StemNames.cpp

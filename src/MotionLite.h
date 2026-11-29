@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "PadState.h"
 #include "SpatialLaw.h"
 
 #include <cstdint>
@@ -16,7 +17,6 @@ namespace motionlite
 	// ping is what the user sees as CROSS; the name stays in code and in the events
 	// file ("ping"), which a3-doc and tools/prepare_events.py read and write.
 	enum class Shape { orbit, ping, rise, scat };
-	enum class PadState { idle, armed, running };
 
 	// beat = BeatGrid::beatsAt (position); nullopt = no grid. seeks and wraps count the
 	// playhead's jumps, so the event scheduler can tell a jump from a crossing.
