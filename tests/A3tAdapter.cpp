@@ -430,3 +430,55 @@ TEST (A3tAdapter, TheSlotRuleForShotsMatchesA3t)
 	EXPECT_EQ (own.add (e) == stemevents::EventList::Add::added, theirs.add (shot (2, 8.0)) == a3t::EventList::Add::added);
 	EXPECT_EQ (a3t::EventList::slotKind (shot (0, 0.0)), 1);
 }
+
+namespace
+{
+	a3t::Event positionWithPath (int stem, double beat, double azimuth, double elevation, std::vector<a3t::PathPoint> path)
+	{
+		auto e = position (stem, beat, azimuth, elevation);
+		e.path = std::move (path);
+		return e;
+	}
+}
+
+TEST (A3tAdapter, PositionsKeepThePath)
+{
+	const auto positions = positionsFrom ({ positionWithPath (1, 32.0, 0.0, 10.0, { { 4.0, 90.0, 10.0 }, { 8.0, 170.0, 40.0 } }),
+											position (2, 1.0, 5.0, 5.0) });
+	ASSERT_EQ (positions.size(), 2u);
+	ASSERT_EQ (positions[0].pathCount, 2);
+	EXPECT_DOUBLE_EQ (positions[0].path[0].beat, 4.0);
+	EXPECT_FLOAT_EQ (positions[0].path[0].azimuth, 90.0f);
+	EXPECT_FLOAT_EQ (positions[0].path[0].elevation, 10.0f);
+	EXPECT_DOUBLE_EQ (positions[0].path[1].beat, 8.0);
+	EXPECT_FLOAT_EQ (positions[0].path[1].azimuth, 170.0f);
+	EXPECT_FLOAT_EQ (positions[0].path[1].elevation, 40.0f);
+	EXPECT_EQ (positions[1].pathCount, 0);
+}
+
+TEST (A3tAdapter, AHostilePathKeepsItsValidPrefix)
+{
+	auto clamped = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 1.0, 400.0, -200.0 }, { 2.0, notANumber, 0.0 }, { 3.0, 1.0, 1.0 } }) });
+	ASSERT_EQ (clamped.size(), 1u);
+	ASSERT_EQ (clamped[0].pathCount, 1) << "a NaN point ends the path";
+	EXPECT_FLOAT_EQ (clamped[0].path[0].azimuth, 180.0f);
+	EXPECT_FLOAT_EQ (clamped[0].path[0].elevation, -90.0f);
+
+	auto backwards = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 2.0, 1.0, 1.0 }, { 2.0, 2.0, 2.0 }, { 3.0, 3.0, 3.0 } }) });
+	EXPECT_EQ (backwards[0].pathCount, 1) << "offsets strictly increasing";
+	backwards = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 2.0, 1.0, 1.0 }, { 1.0, 2.0, 2.0 } }) });
+	EXPECT_EQ (backwards[0].pathCount, 1);
+	auto atZero = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 0.0, 1.0, 1.0 }, { 1.0, 2.0, 2.0 } }) });
+	EXPECT_EQ (atZero[0].pathCount, 0) << "the first offset is above 0";
+	auto tooFar = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 1.0, 1.0, 1.0 }, { a3t::maxPathBeats + 1.0, 2.0, 2.0 } }) });
+	EXPECT_EQ (tooFar[0].pathCount, 1) << "the last offset at most maxPathBeats";
+	auto infiniteOffset = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { infinity, 1.0, 1.0 } }) });
+	EXPECT_EQ (infiniteOffset[0].pathCount, 0);
+
+	std::vector<a3t::PathPoint> long300;
+	for (int i = 1; i <= 300; ++i)
+		long300.push_back ({ (double) i, (double) (i % 180), 0.0 });
+	const auto capped = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, long300) });
+	ASSERT_EQ (capped[0].pathCount, maxPathPoints);
+	EXPECT_DOUBLE_EQ (capped[0].path[(size_t) maxPathPoints - 1].beat, (double) maxPathPoints);
+}

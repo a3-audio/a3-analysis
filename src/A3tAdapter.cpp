@@ -7,6 +7,8 @@
 
 namespace a3tadapter
 {
+	static_assert (maxPathPoints == a3t::maxPathPoints, "PositionEvents.h mirrors the format's path cap");
+
 	namespace
 	{
 		constexpr int stemCount = 4;
@@ -83,6 +85,41 @@ namespace a3tadapter
 			return shot;
 		}
 
+		float clampedAzimuth (double azimuth) { return (float) std::clamp (azimuth, (double) -maxAzimuth, (double) maxAzimuth); }
+		float clampedElevation (double elevation) { return (float) std::clamp (elevation, (double) -maxElevation, (double) maxElevation); }
+
+		// The format's path rule (Events.h): offsets finite, strictly increasing, the first
+		// above 0 and none beyond maxPathBeats. A reader keeps the prefix before the first
+		// break, as a3t's own reader does; `valueOk` adds the point's own values.
+		template <typename Point, typename ValueOk>
+		int validPrefix (const std::vector<Point>& path, ValueOk valueOk)
+		{
+			double previous = 0.0;
+			int count = 0;
+			for (const auto& point : path)
+			{
+				const double offset = point.beatOffset;
+				if (count == maxPathPoints || ! std::isfinite (offset) || offset <= previous || offset > a3t::maxPathBeats || ! valueOk (point))
+					break;
+				previous = offset;
+				++count;
+			}
+			return count;
+		}
+
+		void copyPath (const std::vector<a3t::PathPoint>& path, PositionEvent& p)
+		{
+			p.pathCount = validPrefix (path, [] (const a3t::PathPoint& point)
+			{
+				return std::isfinite (point.azimuth) && std::isfinite (point.elevation);
+			});
+			for (int i = 0; i < p.pathCount; ++i)
+			{
+				const auto& point = path[(size_t) i];
+				p.path[(size_t) i] = { point.beatOffset, clampedAzimuth (point.azimuth), clampedElevation (point.elevation) };
+			}
+		}
+
 		std::optional<PositionEvent> positionOf (const a3t::Event& e)
 		{
 			const bool isReset = e.type == a3t::EventType::resetpos;
@@ -97,8 +134,9 @@ namespace a3tadapter
 				return p;
 			if (! std::isfinite (e.azimuth) || ! std::isfinite (e.elevation))
 				return std::nullopt;
-			p.azimuth = (float) std::clamp (e.azimuth, (double) -maxAzimuth, (double) maxAzimuth);
-			p.elevation = (float) std::clamp (e.elevation, (double) -maxElevation, (double) maxElevation);
+			p.azimuth = clampedAzimuth (e.azimuth);
+			p.elevation = clampedElevation (e.elevation);
+			copyPath (e.path, p);
 			return p;
 		}
 	}
