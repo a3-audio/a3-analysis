@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 
 using namespace a3tadapter;
 
@@ -441,46 +442,89 @@ namespace
 	}
 }
 
+namespace
+{
+	std::unique_ptr<PositionTable> positionTableFrom (const std::vector<a3t::Event>& events)
+	{
+		auto table = std::make_unique<PositionTable>();
+		positionsFrom (events, *table);
+		return table;
+	}
+
+	std::vector<a3t::PathPoint> straightPath (int count)
+	{
+		std::vector<a3t::PathPoint> path;
+		for (int i = 1; i <= count; ++i)
+			path.push_back ({ (double) i, (double) (i % 180), 0.0 });
+		return path;
+	}
+}
+
 TEST (A3tAdapter, PositionsKeepThePath)
 {
-	const auto positions = positionsFrom ({ positionWithPath (1, 32.0, 0.0, 10.0, { { 4.0, 90.0, 10.0 }, { 8.0, 170.0, 40.0 } }),
-											position (2, 1.0, 5.0, 5.0) });
-	ASSERT_EQ (positions.size(), 2u);
-	ASSERT_EQ (positions[0].pathCount, 2);
-	EXPECT_DOUBLE_EQ (positions[0].path[0].beat, 4.0);
-	EXPECT_FLOAT_EQ (positions[0].path[0].azimuth, 90.0f);
-	EXPECT_FLOAT_EQ (positions[0].path[0].elevation, 10.0f);
-	EXPECT_DOUBLE_EQ (positions[0].path[1].beat, 8.0);
-	EXPECT_FLOAT_EQ (positions[0].path[1].azimuth, 170.0f);
-	EXPECT_FLOAT_EQ (positions[0].path[1].elevation, 40.0f);
-	EXPECT_EQ (positions[1].pathCount, 0);
+	const auto table = positionTableFrom ({ position (2, 1.0, 5.0, 5.0),
+											positionWithPath (1, 32.0, 0.0, 10.0, { { 4.0, 90.0, 10.0 }, { 8.0, 170.0, 40.0 } }) });
+	ASSERT_EQ (table->count, 2);
+	const auto& withPath = table->events[0];
+	EXPECT_EQ (withPath.stem, 1) << "sorted by (stem, beat) as the vector form";
+	ASSERT_EQ (withPath.pathCount, 2);
+	const auto* points = table->pool.data() + withPath.pathStart;
+	EXPECT_DOUBLE_EQ (points[0].beat, 4.0);
+	EXPECT_FLOAT_EQ (points[0].azimuth, 90.0f);
+	EXPECT_FLOAT_EQ (points[0].elevation, 10.0f);
+	EXPECT_DOUBLE_EQ (points[1].beat, 8.0);
+	EXPECT_FLOAT_EQ (points[1].azimuth, 170.0f);
+	EXPECT_FLOAT_EQ (points[1].elevation, 40.0f);
+	EXPECT_EQ (table->events[1].pathCount, 0);
+	EXPECT_EQ (table->poolCount, 2);
+}
+
+TEST (A3tAdapter, TheVectorFormCarriesStartValuesOnly)
+{
+	const auto positions = positionsFrom ({ positionWithPath (1, 32.0, 0.0, 10.0, { { 4.0, 90.0, 10.0 } }) });
+	ASSERT_EQ (positions.size(), 1u);
+	EXPECT_EQ (positions[0].pathCount, 0) << "no pool goes with it";
+	EXPECT_FLOAT_EQ (positions[0].azimuth, 0.0f);
 }
 
 TEST (A3tAdapter, AHostilePathKeepsItsValidPrefix)
 {
-	auto clamped = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 1.0, 400.0, -200.0 }, { 2.0, notANumber, 0.0 }, { 3.0, 1.0, 1.0 } }) });
-	ASSERT_EQ (clamped.size(), 1u);
-	ASSERT_EQ (clamped[0].pathCount, 1) << "a NaN point ends the path";
-	EXPECT_FLOAT_EQ (clamped[0].path[0].azimuth, 180.0f);
-	EXPECT_FLOAT_EQ (clamped[0].path[0].elevation, -90.0f);
+	auto pathOf = [] (const a3t::Event& e) { return positionTableFrom ({ e }); };
 
-	auto backwards = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 2.0, 1.0, 1.0 }, { 2.0, 2.0, 2.0 }, { 3.0, 3.0, 3.0 } }) });
-	EXPECT_EQ (backwards[0].pathCount, 1) << "offsets strictly increasing";
-	backwards = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 2.0, 1.0, 1.0 }, { 1.0, 2.0, 2.0 } }) });
-	EXPECT_EQ (backwards[0].pathCount, 1);
-	auto atZero = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 0.0, 1.0, 1.0 }, { 1.0, 2.0, 2.0 } }) });
-	EXPECT_EQ (atZero[0].pathCount, 0) << "the first offset is above 0";
-	auto tooFar = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { 1.0, 1.0, 1.0 }, { a3t::maxPathBeats + 1.0, 2.0, 2.0 } }) });
-	EXPECT_EQ (tooFar[0].pathCount, 1) << "the last offset at most maxPathBeats";
-	auto infiniteOffset = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, { { infinity, 1.0, 1.0 } }) });
-	EXPECT_EQ (infiniteOffset[0].pathCount, 0);
+	auto clamped = pathOf (positionWithPath (0, 0.0, 0.0, 0.0, { { 1.0, 400.0, -200.0 }, { 2.0, notANumber, 0.0 }, { 3.0, 1.0, 1.0 } }));
+	ASSERT_EQ (clamped->count, 1);
+	ASSERT_EQ (clamped->events[0].pathCount, 1) << "a NaN point ends the path";
+	EXPECT_FLOAT_EQ (clamped->pool[0].azimuth, 180.0f);
+	EXPECT_FLOAT_EQ (clamped->pool[0].elevation, -90.0f);
 
-	std::vector<a3t::PathPoint> long300;
-	for (int i = 1; i <= 300; ++i)
-		long300.push_back ({ (double) i, (double) (i % 180), 0.0 });
-	const auto capped = positionsFrom ({ positionWithPath (0, 0.0, 0.0, 0.0, long300) });
-	ASSERT_EQ (capped[0].pathCount, maxPathPoints);
-	EXPECT_DOUBLE_EQ (capped[0].path[(size_t) maxPathPoints - 1].beat, (double) maxPathPoints);
+	EXPECT_EQ (pathOf (positionWithPath (0, 0.0, 0.0, 0.0, { { 2.0, 1.0, 1.0 }, { 2.0, 2.0, 2.0 }, { 3.0, 3.0, 3.0 } }))->events[0].pathCount, 1)
+		<< "offsets strictly increasing";
+	EXPECT_EQ (pathOf (positionWithPath (0, 0.0, 0.0, 0.0, { { 2.0, 1.0, 1.0 }, { 1.0, 2.0, 2.0 } }))->events[0].pathCount, 1);
+	EXPECT_EQ (pathOf (positionWithPath (0, 0.0, 0.0, 0.0, { { 0.0, 1.0, 1.0 }, { 1.0, 2.0, 2.0 } }))->events[0].pathCount, 0)
+		<< "the first offset is above 0";
+	EXPECT_EQ (pathOf (positionWithPath (0, 0.0, 0.0, 0.0, { { 1.0, 1.0, 1.0 }, { a3t::maxPathBeats + 1.0, 2.0, 2.0 } }))->events[0].pathCount, 1)
+		<< "the last offset at most maxPathBeats";
+	EXPECT_EQ (pathOf (positionWithPath (0, 0.0, 0.0, 0.0, { { infinity, 1.0, 1.0 } }))->events[0].pathCount, 0);
+
+	const auto capped = pathOf (positionWithPath (0, 0.0, 0.0, 0.0, straightPath (300)));
+	ASSERT_EQ (capped->events[0].pathCount, maxPathPoints);
+	EXPECT_DOUBLE_EQ (capped->pool[(size_t) maxPathPoints - 1].beat, (double) maxPathPoints);
+}
+
+TEST (A3tAdapter, PathsBeyondThePoolKeepTheirStartValue)
+{
+	std::vector<a3t::Event> events;
+	const int fitting = maxPathPointsPerTable / maxPathPoints;
+	for (int i = 0; i <= fitting; ++i)
+		events.push_back (positionWithPath (0, i * 1000.0, 10.0, 0.0, straightPath (maxPathPoints)));
+	events.push_back (positionWithPath (1, 0.0, 20.0, 0.0, straightPath (1)));
+	const auto table = positionTableFrom (events);
+	ASSERT_EQ (table->count, fitting + 2);
+	EXPECT_EQ (table->events[(size_t) fitting - 1].pathCount, maxPathPoints);
+	EXPECT_EQ (table->events[(size_t) fitting].pathCount, 0) << "the pool is full: start value, never a partial path";
+	EXPECT_FLOAT_EQ (table->events[(size_t) fitting].azimuth, 10.0f);
+	EXPECT_EQ (table->events[(size_t) fitting + 1].pathCount, 0);
+	EXPECT_EQ (table->poolCount, maxPathPointsPerTable);
 }
 
 namespace
@@ -497,33 +541,44 @@ namespace
 	}
 }
 
+namespace
+{
+	std::unique_ptr<WidthTable> widthTableFrom (const std::vector<a3t::Event>& events)
+	{
+		auto table = std::make_unique<WidthTable>();
+		widthsFrom (events, *table);
+		return table;
+	}
+}
+
 TEST (A3tAdapter, WidthsMapWithTheirPathSortedByStemThenBeat)
 {
 	auto reset = widthEvent (1, 2.0, 999.0);
 	reset.type = a3t::EventType::resetwidth;
-	const auto widths = widthsFrom ({ widthEvent (2, 4.0, 300.0, { { 8.0, 45.0 } }), reset, widthEvent (1, 1.0, 120.5) });
-	ASSERT_EQ (widths.size(), 3u);
-	EXPECT_EQ (widths[0].stem, 1);
-	EXPECT_DOUBLE_EQ (widths[0].beat, 1.0);
-	EXPECT_FALSE (widths[0].reset);
-	EXPECT_FLOAT_EQ (widths[0].width, 120.5f);
-	EXPECT_TRUE (widths[1].reset);
-	EXPECT_EQ (widths[2].stem, 2);
-	ASSERT_EQ (widths[2].pathCount, 1);
-	EXPECT_DOUBLE_EQ (widths[2].path[0].beat, 8.0);
-	EXPECT_FLOAT_EQ (widths[2].path[0].width, 45.0f);
+	const auto widths = widthTableFrom ({ widthEvent (2, 4.0, 300.0, { { 8.0, 45.0 } }), reset, widthEvent (1, 1.0, 120.5) });
+	ASSERT_EQ (widths->count, 3);
+	EXPECT_EQ (widths->events[0].stem, 1);
+	EXPECT_DOUBLE_EQ (widths->events[0].beat, 1.0);
+	EXPECT_FALSE (widths->events[0].reset);
+	EXPECT_FLOAT_EQ (widths->events[0].width, 120.5f);
+	EXPECT_TRUE (widths->events[1].reset);
+	EXPECT_EQ (widths->events[2].stem, 2);
+	ASSERT_EQ (widths->events[2].pathCount, 1);
+	EXPECT_DOUBLE_EQ (widths->pool[(size_t) widths->events[2].pathStart].beat, 8.0);
+	EXPECT_FLOAT_EQ (widths->pool[(size_t) widths->events[2].pathStart].width, 45.0f);
+	EXPECT_EQ (widthsFrom ({ widthEvent (2, 4.0, 300.0, { { 8.0, 45.0 } }) })[0].pathCount, 0) << "the vector form: start values only";
 }
 
 TEST (A3tAdapter, WidthClampedToDegrees)
 {
-	const auto widths = widthsFrom ({ widthEvent (0, 1.0, 400.0, { { 1.0, -5.0 }, { 2.0, 720.0 }, { 3.0, notANumber }, { 4.0, 10.0 } }),
-									  widthEvent (1, 1.0, -1.0), widthEvent (2, 1.0, notANumber), widthEvent (3, 1.0, infinity) });
-	ASSERT_EQ (widths.size(), 2u) << "a non-finite width is dropped";
-	EXPECT_FLOAT_EQ (widths[0].width, 360.0f);
-	ASSERT_EQ (widths[0].pathCount, 2) << "a NaN point ends the path";
-	EXPECT_FLOAT_EQ (widths[0].path[0].width, 0.0f);
-	EXPECT_FLOAT_EQ (widths[0].path[1].width, 360.0f);
-	EXPECT_FLOAT_EQ (widths[1].width, 0.0f);
+	const auto widths = widthTableFrom ({ widthEvent (0, 1.0, 400.0, { { 1.0, -5.0 }, { 2.0, 720.0 }, { 3.0, notANumber }, { 4.0, 10.0 } }),
+										  widthEvent (1, 1.0, -1.0), widthEvent (2, 1.0, notANumber), widthEvent (3, 1.0, infinity) });
+	ASSERT_EQ (widths->count, 2) << "a non-finite width is dropped";
+	EXPECT_FLOAT_EQ (widths->events[0].width, 360.0f);
+	ASSERT_EQ (widths->events[0].pathCount, 2) << "a NaN point ends the path";
+	EXPECT_FLOAT_EQ (widths->pool[0].width, 0.0f);
+	EXPECT_FLOAT_EQ (widths->pool[1].width, 360.0f);
+	EXPECT_FLOAT_EQ (widths->events[1].width, 0.0f);
 }
 
 TEST (A3tAdapter, WidthsFromSkipsInactiveAndOtherStems)

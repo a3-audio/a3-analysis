@@ -21,11 +21,15 @@ namespace a3tadapter
 	std::vector<stemevents::Event> shotsFrom (const std::vector<a3t::Event>&);
 
 	// The active setpos/resetpos events, sorted by (stem, beat); of two on one slot
-	// the later in the input wins. Hostile values dropped or clamped.
+	// the later in the input wins. Hostile values dropped or clamped; a path keeps its
+	// valid prefix (the format's rule). The table form carries the paths in its pool;
+	// the vector form is the start values alone (pathCount 0).
+	void positionsFrom (const std::vector<a3t::Event>&, PositionTable&);
 	std::vector<PositionEvent> positionsFrom (const std::vector<a3t::Event>&);
 
-	// The active setwidth/resetwidth events, sorted by (stem, beat); of two on one slot
-	// the later in the input wins. Widths clamped to 0..360 degrees, non-finite dropped.
+	// The active setwidth/resetwidth events, as positionsFrom. Widths clamped to 0..360
+	// degrees, a non-finite start value dropped.
+	void widthsFrom (const std::vector<a3t::Event>&, WidthTable&);
 	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>&);
 
 	// `shots` as a3t shots, plus every non-shot event of `keepOthersFrom` unchanged.

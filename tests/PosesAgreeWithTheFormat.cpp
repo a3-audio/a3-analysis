@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -90,8 +91,10 @@ namespace
 TEST (PoseAgreement, HomeAtAndWidthAtMatchA3tPoseAt)
 {
 	const auto events = randomEvents();
-	const auto positions = a3tadapter::positionsFrom (events);
-	const auto widths = a3tadapter::widthsFrom (events);
+	auto positions = std::make_unique<a3tadapter::PositionTable>();
+	auto widths = std::make_unique<a3tadapter::WidthTable>();
+	a3tadapter::positionsFrom (events, *positions);
+	a3tadapter::widthsFrom (events, *widths);
 	const spatial::Pose settingsHome { 30.0f, 10.0f, 90.0f };
 	const a3t::StemPose stemDefault { 30.0, 10.0, 90.0 };
 
@@ -105,8 +108,8 @@ TEST (PoseAgreement, HomeAtAndWidthAtMatchA3tPoseAt)
 		for (const double beat : queryBeats (events))
 		{
 			const auto reference = a3t::poseAt (events, stem, beat, stemDefault);
-			const auto home = a3tadapter::homeAt (positions, stem, beat, settingsHome);
-			const auto width = a3tadapter::widthAt (widths, stem, beat, settingsHome.width);
+			const auto home = a3tadapter::homeAt (*positions, stem, beat, settingsHome);
+			const auto width = a3tadapter::widthAt (*widths, stem, beat, settingsHome.width);
 			ASSERT_LE (azimuthDistance (home.azimuth, reference.azimuth), tolerance) << "stem " << stem << " beat " << beat;
 			ASSERT_NEAR (home.elevation, reference.elevation, tolerance) << "stem " << stem << " beat " << beat;
 			ASSERT_NEAR (width, reference.width, tolerance) << "stem " << stem << " beat " << beat;

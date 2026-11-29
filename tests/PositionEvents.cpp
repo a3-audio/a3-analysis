@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <type_traits>
 #include <vector>
@@ -103,11 +104,31 @@ TEST (PositionHome, NoGridMeansSettingsHome)
 // after the last point; the stem's next position event cuts the path where it falls.
 namespace
 {
-	PositionEvent withPath (PositionEvent p, std::initializer_list<a3tadapter::PathPoint> points)
+	// An event with the points its path should carry in the table's pool.
+	template <typename Event, typename Point>
+	struct Pathed
 	{
-		for (const auto& point : points)
-			p.path[(size_t) p.pathCount++] = point;
-		return p;
+		Pathed (const Event& e, std::vector<Point> p = {}) : event (e), points (std::move (p)) {}
+		Event event;
+		std::vector<Point> points;
+	};
+
+	template <typename Table, typename Entry>
+	Table tableOf (std::initializer_list<Entry> entries)
+	{
+		Table table;
+		for (const auto& entry : entries)
+			table.add (entry.event, entry.points.data(), (int) entry.points.size());
+		return table;
+	}
+
+	using PositionEntry = Pathed<PositionEvent, a3tadapter::PathPoint>;
+
+	PositionEntry withPath (const PositionEvent& p, std::vector<a3tadapter::PathPoint> points) { return { p, std::move (points) }; }
+
+	a3tadapter::PositionTable positionTable (std::initializer_list<PositionEntry> entries)
+	{
+		return tableOf<a3tadapter::PositionTable> (entries);
 	}
 
 	::testing::AssertionResult isNear (const spatial::Pose& pose, float azimuth, float elevation, float width)
@@ -120,16 +141,51 @@ namespace
 }
 
 static_assert (std::is_trivially_copyable_v<PositionEvent>, "PositionEvent lives in a TripleBank on the audio thread");
+static_assert (std::is_trivially_copyable_v<a3tadapter::PositionTable>, "the table is what the TripleBank swaps");
 
 TEST (PositionPath, PositionEventStaysTriviallyCopyable)
 {
 	EXPECT_TRUE (std::is_trivially_copyable_v<PositionEvent>);
 	EXPECT_EQ (a3tadapter::maxPathPoints, 256);
+	EXPECT_EQ (a3tadapter::maxPathPointsPerTable, 16384);
+	EXPECT_LE (sizeof (PositionEvent), 48u) << "small, so the scan over 512 stays in cache";
+	EXPECT_LE (sizeof (a3tadapter::PositionTable), 300u * 1024u);
+}
+
+TEST (PositionPath, TheTableKeepsPointsInEventOrderAndNeverAPartialPath)
+{
+	auto table = std::make_unique<a3tadapter::PositionTable>();
+	std::vector<a3tadapter::PathPoint> points;
+	for (int i = 1; i <= a3tadapter::maxPathPoints; ++i)
+		points.push_back ({ (double) i, (float) (i % 90), 0.0f });
+	const int fitting = a3tadapter::maxPathPointsPerTable / a3tadapter::maxPathPoints;
+	for (int i = 0; i < fitting; ++i)
+		ASSERT_TRUE (table->add (setpos (0, i * 1000.0, 0.0f, 0.0f), points.data(), (int) points.size()));
+	EXPECT_EQ (table->poolCount, a3tadapter::maxPathPointsPerTable);
+	EXPECT_EQ (table->events[1].pathStart, a3tadapter::maxPathPoints);
+
+	ASSERT_TRUE (table->add (setpos (1, 0.0, 20.0f, 5.0f), points.data(), 1)) << "one point more does not fit";
+	EXPECT_EQ (table->events[(size_t) fitting].pathCount, 0) << "start value only, never a partial path";
+	EXPECT_EQ (table->poolCount, a3tadapter::maxPathPointsPerTable);
+	EXPECT_TRUE (isPose (homeAt (*table, 1, 50.0, settingsHome), 20.0f, 5.0f, 90.0f));
+
+	ASSERT_TRUE (table->add (setpos (2, 0.0, 0.0f, 0.0f), nullptr, 0));
+	while (table->size() < stemevents::maxEvents)
+		ASSERT_TRUE (table->add (setpos (3, (double) table->size(), 0.0f, 0.0f), nullptr, 0));
+	EXPECT_FALSE (table->add (setpos (3, 9999.0, 0.0f, 0.0f), nullptr, 0)) << "full";
+	EXPECT_EQ (table->size(), stemevents::maxEvents);
+}
+
+TEST (PositionPath, WithoutAPoolTheStartValuePlays)
+{
+	const auto table = positionTable ({ withPath (setpos (1, 0.0, 10.0f, 0.0f), { { 4.0, 90.0f, 0.0f } }) });
+	EXPECT_TRUE (isPose (homeAt (table.events.data(), table.count, 1, 2.0, settingsHome), 10.0f, 0.0f, 90.0f));
+	EXPECT_TRUE (isNear (homeAt (table.events.data(), table.count, 1, 2.0, settingsHome, table.pool.data()), 50.0f, 0.0f, 90.0f));
 }
 
 TEST (PositionPath, PathSamplesLinearlyInBeats)
 {
-	const std::vector<PositionEvent> positions { withPath (setpos (1, 32.0, 0.0f, 10.0f), { { 4.0, 90.0f, 10.0f }, { 8.0, 170.0f, 40.0f } }) };
+	const auto positions = positionTable ({ withPath (setpos (1, 32.0, 0.0f, 10.0f), { { 4.0, 90.0f, 10.0f }, { 8.0, 170.0f, 40.0f } }) });
 	EXPECT_TRUE (isNear (homeAt (positions, 1, 32.0, settingsHome), 0.0f, 10.0f, 90.0f)) << "the start value at offset 0";
 	EXPECT_TRUE (isNear (homeAt (positions, 1, 34.0, settingsHome), 45.0f, 10.0f, 90.0f));
 	EXPECT_TRUE (isNear (homeAt (positions, 1, 36.0, settingsHome), 90.0f, 10.0f, 90.0f)) << "on a point";
@@ -138,15 +194,15 @@ TEST (PositionPath, PathSamplesLinearlyInBeats)
 
 TEST (PositionPath, PathHoldsAfterItsLastPoint)
 {
-	const std::vector<PositionEvent> positions { withPath (setpos (1, 32.0, 0.0f, 10.0f), { { 4.0, 90.0f, 10.0f }, { 8.0, 170.0f, 40.0f } }) };
+	const auto positions = positionTable ({ withPath (setpos (1, 32.0, 0.0f, 10.0f), { { 4.0, 90.0f, 10.0f }, { 8.0, 170.0f, 40.0f } }) });
 	EXPECT_TRUE (isNear (homeAt (positions, 1, 40.0, settingsHome), 170.0f, 40.0f, 90.0f));
 	EXPECT_TRUE (isNear (homeAt (positions, 1, 4000.0, settingsHome), 170.0f, 40.0f, 90.0f));
 }
 
 TEST (PositionPath, AzimuthTakesTheShortArcAcrossPlusMinus180)
 {
-	const std::vector<PositionEvent> positions { withPath (setpos (0, 0.0, 170.0f, 0.0f), { { 4.0, -170.0f, 0.0f } }),
-												 withPath (setpos (1, 0.0, -170.0f, 0.0f), { { 4.0, 170.0f, 0.0f } }) };
+	const auto positions = positionTable ({ withPath (setpos (0, 0.0, 170.0f, 0.0f), { { 4.0, -170.0f, 0.0f } }),
+												 withPath (setpos (1, 0.0, -170.0f, 0.0f), { { 4.0, 170.0f, 0.0f } }) });
 	const auto halfway = homeAt (positions, 0, 2.0, settingsHome);
 	EXPECT_NEAR (std::abs (halfway.azimuth), 180.0f, 1e-4f) << "through 180, never through 0";
 	EXPECT_TRUE (isNear (homeAt (positions, 0, 1.0, settingsHome), 175.0f, 0.0f, 90.0f));
@@ -157,7 +213,7 @@ TEST (PositionPath, AzimuthTakesTheShortArcAcrossPlusMinus180)
 
 TEST (PositionPath, AResetposEndsTheRunningPath)
 {
-	const std::vector<PositionEvent> positions { withPath (setpos (2, 0.0, 0.0f, 0.0f), { { 8.0, 80.0f, 40.0f } }), resetpos (2, 4.0) };
+	const auto positions = positionTable ({ withPath (setpos (2, 0.0, 0.0f, 0.0f), { { 8.0, 80.0f, 40.0f } }), resetpos (2, 4.0) });
 	EXPECT_TRUE (isNear (homeAt (positions, 2, 2.0, settingsHome), 20.0f, 10.0f, 90.0f));
 	EXPECT_TRUE (isPose (homeAt (positions, 2, 4.0, settingsHome), 30.0f, 10.0f, 90.0f));
 	EXPECT_TRUE (isPose (homeAt (positions, 2, 6.0, settingsHome), 30.0f, 10.0f, 90.0f)) << "the path does not resume";
@@ -165,7 +221,7 @@ TEST (PositionPath, AResetposEndsTheRunningPath)
 
 TEST (PositionPath, ANextSetposEndsThePath)
 {
-	const std::vector<PositionEvent> positions { withPath (setpos (2, 0.0, 0.0f, 0.0f), { { 8.0, 80.0f, 40.0f } }), setpos (2, 4.0, -60.0f, 5.0f) };
+	const auto positions = positionTable ({ withPath (setpos (2, 0.0, 0.0f, 0.0f), { { 8.0, 80.0f, 40.0f } }), setpos (2, 4.0, -60.0f, 5.0f) });
 	EXPECT_TRUE (isNear (homeAt (positions, 2, 3.0, settingsHome), 30.0f, 15.0f, 90.0f));
 	EXPECT_TRUE (isPose (homeAt (positions, 2, 4.0, settingsHome), -60.0f, 5.0f, 90.0f)) << "cut, not stretched";
 	EXPECT_TRUE (isPose (homeAt (positions, 2, 7.0, settingsHome), -60.0f, 5.0f, 90.0f));
@@ -173,14 +229,14 @@ TEST (PositionPath, ANextSetposEndsThePath)
 
 TEST (PositionPath, AJumpIntoThePathSamplesThere)
 {
-	const std::vector<PositionEvent> positions { withPath (setpos (3, 16.0, -90.0f, 0.0f), { { 16.0, 90.0f, 80.0f } }) };
+	const auto positions = positionTable ({ withPath (setpos (3, 16.0, -90.0f, 0.0f), { { 16.0, 90.0f, 80.0f } }) });
 	EXPECT_TRUE (isNear (homeAt (positions, 3, 28.0, settingsHome), 45.0f, 60.0f, 90.0f)) << "the first query of all, mid-path";
 	EXPECT_TRUE (isNear (homeAt (positions, 3, 20.0, settingsHome), -45.0f, 20.0f, 90.0f)) << "and a jump back";
 }
 
 TEST (PositionPath, APlayheadAHairBelowTheBeatTakesTheStartValue)
 {
-	const std::vector<PositionEvent> positions { withPath (setpos (1, 16.0, 10.0f, 0.0f), { { 4.0, 90.0f, 0.0f } }) };
+	const auto positions = positionTable ({ withPath (setpos (1, 16.0, 10.0f, 0.0f), { { 4.0, 90.0f, 0.0f } }) });
 	EXPECT_TRUE (isPose (homeAt (positions, 1, 16.0 - stemevents::EventScheduler::startTolerance, settingsHome), 10.0f, 0.0f, 90.0f))
 		<< "no extrapolation before offset 0";
 }
@@ -203,42 +259,49 @@ namespace
 {
 	constexpr float settingsWidth = 90.0f;
 
-	WidthEvent setwidth (int stem, double beat, float width, std::initializer_list<a3tadapter::WidthPoint> points = {})
+	using WidthEntry = Pathed<WidthEvent, a3tadapter::WidthPoint>;
+
+	WidthEntry setwidth (int stem, double beat, float width, std::vector<a3tadapter::WidthPoint> points = {})
 	{
 		WidthEvent w;
 		w.stem = stem;
 		w.beat = beat;
 		w.width = width;
-		for (const auto& point : points)
-			w.path[(size_t) w.pathCount++] = point;
-		return w;
+		return { w, std::move (points) };
 	}
 
-	WidthEvent resetwidth (int stem, double beat)
+	a3tadapter::WidthTable widthTable (std::initializer_list<WidthEntry> entries)
+	{
+		return tableOf<a3tadapter::WidthTable> (entries);
+	}
+
+	WidthEntry resetwidth (int stem, double beat)
 	{
 		WidthEvent w;
 		w.stem = stem;
 		w.beat = beat;
 		w.reset = true;
-		return w;
+		return { w };
 	}
 }
 
 static_assert (std::is_trivially_copyable_v<WidthEvent>, "WidthEvent lives in a TripleBank on the audio thread");
+static_assert (std::is_trivially_copyable_v<a3tadapter::WidthTable>, "the table is what the TripleBank swaps");
 
 TEST (StemWidth, WidthAtNoEventIsTheSettingsWidth)
 {
-	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f) };
+	const auto widths = widthTable ({ setwidth (1, 8.0, 200.0f) });
 	EXPECT_EQ (widthAt (widths, 1, 7.0, settingsWidth), settingsWidth) << "before the first";
 	EXPECT_EQ (widthAt (widths, 2, 100.0, settingsWidth), settingsWidth) << "another stem";
-	EXPECT_EQ (widthAt ({}, 1, 100.0, settingsWidth), settingsWidth) << "none at all";
+	EXPECT_EQ (widthAt (std::vector<WidthEvent> {}, 1, 100.0, settingsWidth), settingsWidth) << "none at all";
+	EXPECT_EQ (widthAt (a3tadapter::WidthTable {}, 1, 100.0, settingsWidth), settingsWidth);
 	EXPECT_EQ (widthAt (widths, 1, std::nullopt, settingsWidth), settingsWidth) << "no grid";
 	EXPECT_EQ (WidthEvent {}.width, 60.0f);
 }
 
 TEST (StemWidth, SetwidthHoldsItsValue)
 {
-	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f), setwidth (1, 16.0, 30.0f) };
+	const auto widths = widthTable ({ setwidth (1, 8.0, 200.0f), setwidth (1, 16.0, 30.0f) });
 	EXPECT_EQ (widthAt (widths, 1, 8.0, settingsWidth), 200.0f);
 	EXPECT_EQ (widthAt (widths, 1, 16.0 - stemevents::EventScheduler::startTolerance, settingsWidth), 30.0f) << "a hair below is at it";
 	EXPECT_EQ (widthAt (widths, 1, 15.9, settingsWidth), 200.0f);
@@ -247,17 +310,17 @@ TEST (StemWidth, SetwidthHoldsItsValue)
 
 TEST (StemWidth, WidthPathInterpolates)
 {
-	const std::vector<WidthEvent> widths { setwidth (1, 32.0, 360.0f, { { 8.0, 40.0f }, { 12.0, 80.0f } }), setwidth (1, 42.0, 10.0f) };
+	const auto widths = widthTable ({ setwidth (1, 32.0, 360.0f, { { 8.0, 40.0f }, { 12.0, 80.0f } }), setwidth (1, 42.0, 10.0f) });
 	EXPECT_FLOAT_EQ (widthAt (widths, 1, 32.0, settingsWidth), 360.0f);
 	EXPECT_FLOAT_EQ (widthAt (widths, 1, 36.0, settingsWidth), 200.0f) << "linear in beats, no wrap: width is not an angle round";
 	EXPECT_FLOAT_EQ (widthAt (widths, 1, 41.0, settingsWidth), 50.0f);
 	EXPECT_FLOAT_EQ (widthAt (widths, 1, 42.0, settingsWidth), 10.0f) << "the next setwidth cuts the path";
-	EXPECT_FLOAT_EQ (widthAt ({ setwidth (0, 0.0, 100.0f, { { 2.0, 50.0f } }) }, 0, 10.0, settingsWidth), 50.0f) << "held after the last";
+	EXPECT_FLOAT_EQ (widthAt (widthTable ({ setwidth (0, 0.0, 100.0f, { { 2.0, 50.0f } }) }), 0, 10.0, settingsWidth), 50.0f) << "held after the last";
 }
 
 TEST (StemWidth, ResetwidthReturnsTheSettingsWidth)
 {
-	const std::vector<WidthEvent> widths { setwidth (2, 0.0, 300.0f, { { 8.0, 100.0f } }), resetwidth (2, 4.0), setwidth (2, 10.0, 20.0f) };
+	const auto widths = widthTable ({ setwidth (2, 0.0, 300.0f, { { 8.0, 100.0f } }), resetwidth (2, 4.0), setwidth (2, 10.0, 20.0f) });
 	EXPECT_FLOAT_EQ (widthAt (widths, 2, 2.0, settingsWidth), 250.0f);
 	EXPECT_EQ (widthAt (widths, 2, 4.0, settingsWidth), settingsWidth);
 	EXPECT_EQ (widthAt (widths, 2, 9.0, settingsWidth), settingsWidth);
@@ -267,7 +330,7 @@ TEST (StemWidth, ResetwidthReturnsTheSettingsWidth)
 TEST (StemWidth, WidthIsIndependentOfPosition)
 {
 	const std::vector<PositionEvent> positions { setpos (1, 8.0, -45.0f, 20.0f), resetpos (1, 16.0) };
-	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f), setwidth (1, 12.0, 300.0f) };
+	const auto widths = widthTable ({ setwidth (1, 8.0, 200.0f), setwidth (1, 12.0, 300.0f) });
 	EXPECT_TRUE (isPose (homeAt (positions, 1, 8.0, settingsHome), -45.0f, 20.0f, 90.0f)) << "homeAt keeps the settings' width";
 	EXPECT_EQ (widthAt (widths, 1, 8.0, settingsWidth), 200.0f) << "a setwidth on the setpos's beat";
 	EXPECT_TRUE (isPose (homeAt (positions, 1, 16.0, settingsHome), 30.0f, 10.0f, 90.0f));
@@ -276,6 +339,6 @@ TEST (StemWidth, WidthIsIndependentOfPosition)
 
 TEST (StemWidth, OfTwoOnOneBeatTheLaterWins)
 {
-	const std::vector<WidthEvent> widths { setwidth (1, 8.0, 200.0f), setwidth (1, 8.0, 100.0f) };
+	const auto widths = widthTable ({ setwidth (1, 8.0, 200.0f), setwidth (1, 8.0, 100.0f) });
 	EXPECT_EQ (widthAt (widths, 1, 8.0, settingsWidth), 100.0f);
 }

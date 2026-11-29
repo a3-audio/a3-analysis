@@ -17,8 +17,10 @@
 // hold them.
 namespace a3tadapter
 {
-	// a3t::maxPathPoints; A3tAdapter.cpp asserts the two agree (this header stays free of a3t).
+	// a3t::maxPathPoints and a3t::maxPathPointsPerFile; A3tAdapter.cpp asserts they agree
+	// (this header stays free of a3t).
 	constexpr int maxPathPoints = 256;
+	constexpr int maxPathPointsPerTable = 16384;
 
 	// A point of a setpos's path; `beat` is the offset from the event's own beat.
 	struct PathPoint
@@ -27,16 +29,15 @@ namespace a3tadapter
 		float azimuth = 0.0f, elevation = 0.0f;
 	};
 
-	// A home-pose change of one stem, as the file plans it (setpos / resetpos).
-	// The path is inline and bounded, so the event stays a plain value for TripleBank.
+	// A home-pose change of one stem, as the file plans it (setpos / resetpos). Its path,
+	// if any, is `pathCount` points from `pathStart` in its table's pool.
 	struct PositionEvent
 	{
 		int stem = 0;
 		double beat = 0.0;
 		bool reset = false;   // resetpos: back to the stem's default; carries no pose
 		float azimuth = 0.0f, elevation = 0.0f;
-		int pathCount = 0;    // offsets finite, strictly increasing, the first above 0
-		std::array<PathPoint, maxPathPoints> path {};
+		int pathStart = 0, pathCount = 0;   // offsets finite, strictly increasing, the first above 0
 	};
 	static_assert (std::is_trivially_copyable_v<PositionEvent>);
 
@@ -48,17 +49,58 @@ namespace a3tadapter
 	};
 
 	// A width change of one stem (setwidth / resetwidth), in degrees 0..360; resolved on
-	// its own beside the position events. Inline bounded path, as PositionEvent.
+	// its own beside the position events. Its path lives in its table's pool, as PositionEvent's.
 	struct WidthEvent
 	{
 		int stem = 0;
 		double beat = 0.0;
 		bool reset = false;   // resetwidth: back to the settings' width
 		float width = 60.0f;
-		int pathCount = 0;
-		std::array<WidthPoint, maxPathPoints> path {};
+		int pathStart = 0, pathCount = 0;
 	};
 	static_assert (std::is_trivially_copyable_v<WidthEvent>);
+
+	// The events of one kind with all their path points, as one plain value: what a
+	// TripleBank swaps, so events and their points always change together. The pool is
+	// filled in event order; an event whose points do not fit keeps its start value and
+	// no path (never a partial path). add() runs on the message thread; reading is free
+	// of allocation.
+	template <typename Event, typename Point>
+	struct PathTable
+	{
+		std::array<Event, (size_t) stemevents::maxEvents> events {};
+		int count = 0;
+		std::array<Point, (size_t) maxPathPointsPerTable> pool {};
+		int poolCount = 0;
+
+		// False when the table is full. `points` must already follow the path rule.
+		bool add (Event e, const Point* points, int pointCount)
+		{
+			if (count >= stemevents::maxEvents)
+				return false;
+			const bool fits = pointCount > 0 && pointCount <= maxPathPoints && pointCount <= maxPathPointsPerTable - poolCount;
+			e.pathStart = fits ? poolCount : 0;
+			e.pathCount = fits ? pointCount : 0;
+			for (int i = 0; i < e.pathCount; ++i)
+				pool[(size_t) (poolCount + i)] = points[i];
+			poolCount += e.pathCount;
+			events[(size_t) count++] = e;
+			return true;
+		}
+
+		// Empty again; the arrays keep their old contents, unread past the counts.
+		void clear() { count = 0; poolCount = 0; }
+
+		int size() const { return count; }
+		bool empty() const { return count == 0; }
+		const Event& operator[] (int i) const { return events[(size_t) i]; }
+		const Event* begin() const { return events.data(); }
+		const Event* end() const { return events.data() + count; }
+	};
+
+	using PositionTable = PathTable<PositionEvent, PathPoint>;
+	using WidthTable = PathTable<WidthEvent, WidthPoint>;
+	static_assert (std::is_trivially_copyable_v<PositionTable> && std::is_trivially_copyable_v<WidthTable>);
 
 	struct Direction
 	{
@@ -100,23 +142,31 @@ namespace a3tadapter
 		template <typename Event>
 		const Event* inForce (const Event* events, int count, int stem, double beat, double tolerance)
 		{
-			const Event* found = nullptr;
+			const double limit = beat + tolerance;
+			int found = -1;
+			double foundBeat = 0.0;
 			for (int i = 0; i < count; ++i)
 			{
 				const auto& e = events[i];
-				if (e.stem == stem && e.beat <= beat + tolerance && (found == nullptr || e.beat >= found->beat))
-					found = &e;
+				const bool candidate = e.stem == stem && e.beat <= limit && (found < 0 || e.beat >= foundBeat);
+				if (candidate)
+				{
+					found = i;
+					foundBeat = e.beat;
+				}
 			}
-			return found;
+			return found < 0 ? nullptr : events + found;
 		}
 	}
 
-	// A setpos's direction `beatOffset` beats after its own beat. An offset below 0
-	// (a playhead within the tolerance below the beat) is the start value.
-	inline Direction samplePath (const PositionEvent& p, double beatOffset)
+	// A setpos's direction `beatOffset` beats after its own beat, its path read from `pool`
+	// (none: the start value). An offset below 0 (a playhead within the tolerance below
+	// the beat) is the start value.
+	inline Direction samplePath (const PositionEvent& p, const PathPoint* pool, double beatOffset)
 	{
 		const PathPoint start { 0.0, p.azimuth, p.elevation };
-		const auto at = detail::samplePoints (p.path.data(), p.pathCount, start, std::max (0.0, beatOffset),
+		const auto at = detail::samplePoints (pool == nullptr ? nullptr : pool + p.pathStart, pool == nullptr ? 0 : p.pathCount,
+											  start, std::max (0.0, beatOffset),
 											  [] (const PathPoint& a, const PathPoint& b, double t)
 		{
 			return PathPoint { 0.0, (float) detail::lerpAzimuth (a.azimuth, b.azimuth, t), (float) detail::lerp (a.elevation, b.elevation, t) };
@@ -125,11 +175,12 @@ namespace a3tadapter
 	}
 
 	// A setwidth's width `beatOffset` beats after its own beat: linear, no wrap (a width is
-	// not an angle round). An offset below 0 is the start value.
-	inline float samplePath (const WidthEvent& w, double beatOffset)
+	// not an angle round), its path read from `pool`. An offset below 0 is the start value.
+	inline float samplePath (const WidthEvent& w, const WidthPoint* pool, double beatOffset)
 	{
 		const WidthPoint start { 0.0, w.width };
-		return detail::samplePoints (w.path.data(), w.pathCount, start, std::max (0.0, beatOffset),
+		return detail::samplePoints (pool == nullptr ? nullptr : pool + w.pathStart, pool == nullptr ? 0 : w.pathCount,
+									 start, std::max (0.0, beatOffset),
 									 [] (const WidthPoint& a, const WidthPoint& b, double t)
 		{
 			return WidthPoint { 0.0, (float) detail::lerp (a.width, b.width, t) };
@@ -146,16 +197,24 @@ namespace a3tadapter
 	// width; a resetpos, no position yet, or no beat (no grid) is the settings home. The
 	// next position of the stem cuts a path where it falls. A function of the beat alone,
 	// so a jump needs no replay. No allocation: it runs on the audio thread.
+	// Without `pool` the paths are not played: each setpos is its start value.
 	inline spatial::Pose homeAt (const PositionEvent* positions, int count, int stem, std::optional<double> beat,
-								 spatial::Pose settingsHome)
+								 spatial::Pose settingsHome, const PathPoint* pool = nullptr)
 	{
 		if (! beat)
 			return settingsHome;
 		const auto* p = detail::inForce (positions, count, stem, *beat, positionTolerance);
 		if (p == nullptr || p->reset)
 			return settingsHome;
-		const auto at = samplePath (*p, *beat - p->beat);
+		const auto at = samplePath (*p, pool, *beat - p->beat);
 		return { at.azimuth, at.elevation, settingsHome.width };
+	}
+
+	// A template only so that `homeAt ({}, ...)` still means the vector overload.
+	template <typename Table, std::enable_if_t<std::is_same_v<Table, PositionTable>, int> = 0>
+	spatial::Pose homeAt (const Table& table, int stem, std::optional<double> beat, spatial::Pose settingsHome)
+	{
+		return homeAt (table.events.data(), table.count, stem, beat, settingsHome, table.pool.data());
 	}
 
 	inline spatial::Pose homeAt (const std::vector<PositionEvent>& positions, int stem, std::optional<double> beat,
@@ -167,14 +226,23 @@ namespace a3tadapter
 	// The stem's width at `beat`, as homeAt for position: the last of its width events at or
 	// before the beat (positionTolerance), sampled along its path; a resetwidth, none yet, or
 	// no beat is the settings' width. Independent of the position events. No allocation.
-	inline float widthAt (const WidthEvent* widths, int count, int stem, std::optional<double> beat, float settingsWidth)
+	// Without `pool` the paths are not played: each setwidth is its start value.
+	inline float widthAt (const WidthEvent* widths, int count, int stem, std::optional<double> beat, float settingsWidth,
+						  const WidthPoint* pool = nullptr)
 	{
 		if (! beat)
 			return settingsWidth;
 		const auto* w = detail::inForce (widths, count, stem, *beat, positionTolerance);
 		if (w == nullptr || w->reset)
 			return settingsWidth;
-		return samplePath (*w, *beat - w->beat);
+		return samplePath (*w, pool, *beat - w->beat);
+	}
+
+	// A template only so that `widthAt ({}, ...)` still means the vector overload.
+	template <typename Table, std::enable_if_t<std::is_same_v<Table, WidthTable>, int> = 0>
+	float widthAt (const Table& table, int stem, std::optional<double> beat, float settingsWidth)
+	{
+		return widthAt (table.events.data(), table.count, stem, beat, settingsWidth, table.pool.data());
 	}
 
 	inline float widthAt (const std::vector<WidthEvent>& widths, int stem, std::optional<double> beat, float settingsWidth)
