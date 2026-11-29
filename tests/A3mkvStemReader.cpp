@@ -210,3 +210,34 @@ TEST_F (A3mkvStemReaderTest, NonPositiveCountsAndTheLowestStartAreSafe)
 	}
 	EXPECT_EQ (readAll (*reader, 0, 100), direct (1, 0, 100)) << "and it still reads";
 }
+
+// A file may claim more than it holds (lengthInSamples is the decoder's claim).
+// Where the decoder runs dry before the asked range is complete the read says
+// false, so a growing decoder stops instead of filling up to its cap with zeros.
+TEST_F (A3mkvStemReaderTest, ReadFalseWhereTheDecoderRunsDryBeforeTheClaimedEnd)
+{
+	auto reader = A3mkvStemReader::open (file, 0);
+	ASSERT_NE (reader, nullptr);
+	const auto real = reader->lengthInSamples;
+	reader->lengthInSamples = real + 5000;   // the lie
+
+	juce::AudioBuffer<float> buffer (2, 300);
+	EXPECT_FALSE (reader->read (&buffer, 0, 300, real + 1000, true, true)) << "wholly past the real end";
+
+	// Crossing the real end: what exists is delivered, the rest is zero, and it says false.
+	EXPECT_FALSE (reader->read (&buffer, 0, 300, real - 100, true, true));
+	const auto expected = direct (1, real - 100, 100);
+	for (int i = 0; i < 300; ++i)
+		EXPECT_EQ (buffer.getSample (0, i), i < 100 ? expected[0][(size_t) i] : 0.0f) << i;
+}
+
+TEST_F (A3mkvStemReaderTest, ReadsFullyInsideTheAudioStayTrueAndExactToTheRealEnd)
+{
+	auto reader = A3mkvStemReader::open (file, 0);
+	ASSERT_NE (reader, nullptr);
+	const auto real = reader->lengthInSamples;
+	juce::AudioBuffer<float> buffer (2, 100);
+	EXPECT_TRUE (reader->read (&buffer, 0, 100, real - 100, true, true)) << "exactly to the real end";
+	EXPECT_EQ (buffer.getSample (0, 99), direct (1, real - 100, 100)[0][99]);
+	EXPECT_EQ (readAll (*reader, 0, 4000), direct (1, 0, 4000));
+}

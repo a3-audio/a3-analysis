@@ -61,7 +61,8 @@ bool A3mkvStemReader::readSamples (int* const* destChannels, int numDestChannels
 	if (wanted > 0 && positionAt (from))
 	{
 		std::vector<float*> planes ((size_t) fileChannels);
-		for (int done = 0; done < wanted;)
+		int done = 0;
+		while (done < wanted)
 		{
 			for (int c = 0; c < fileChannels; ++c)
 				planes[(size_t) c] = scratch[(size_t) c].data() + lead + done;
@@ -71,6 +72,10 @@ bool A3mkvStemReader::readSamples (int* const* destChannels, int numDestChannels
 			done += got;
 			nextFrame += got;
 		}
+		// The file claimed more than the decoder holds (or the decoder failed): what
+		// arrived stays, the rest is zero, and the caller is told, so a growing decode
+		// stops at the real end instead of filling up to its cap with silence.
+		ok = done >= wanted;
 	}
 	else if (wanted > 0)
 		ok = false;
