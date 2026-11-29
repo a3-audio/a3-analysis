@@ -21,6 +21,7 @@ add_executable(a3-analysis-tests
     NiStems.cpp
     PlaylistM3u.cpp
     PositionEvents.cpp
+    PosesAgreeWithTheFormat.cpp
     SectionFeatures.cpp
     Sections.cpp
     SpatialLaw.cpp
