@@ -103,6 +103,7 @@ add_library(a3-analysis STATIC
     src/PlaylistM3u.cpp
     src/SectionAnalysis.cpp
     src/Sections.cpp
+    src/ShotRecorder.cpp
     src/StemEvents.cpp
     src/StemEventsFile.cpp
     src/StemNames.cpp

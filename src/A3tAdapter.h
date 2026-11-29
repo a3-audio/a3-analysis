@@ -32,6 +32,14 @@ namespace a3tadapter
 	void widthsFrom (const std::vector<a3t::Event>&, WidthTable&);
 	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>&);
 
+	// One deck event as the a3t shot it is, and back, every value as it is (no set is
+	// enforced): what a document under the deck's rules holds. shotAsIs reads only the
+	// shot's fields of any event.
+	a3t::Event toA3tShot (const stemevents::Event&);
+	stemevents::Event shotAsIs (const a3t::Event&);
+	a3t::Shape a3tShapeOf (motionlite::Shape);
+	motionlite::Shape shapeOf (a3t::Shape);
+
 	// `shots` as a3t shots, plus every non-shot event of `keepOthersFrom` unchanged.
 	std::vector<a3t::Event> toA3t (const stemevents::EventList& shots, const std::vector<a3t::Event>& keepOthersFrom);
 

@@ -11,6 +11,8 @@ add_executable(a3-analysis-tests
     BarPhase.cpp
     CachedGrid.cpp
     EventDocument.cpp
+    EventDocumentDeckRules.cpp
+    EventDocumentParity.cpp
     EventDocumentUndo.cpp
     EventMarkerLayout.cpp
     EventMarkers.cpp
@@ -28,6 +30,7 @@ add_executable(a3-analysis-tests
     PosesAgreeWithTheFormat.cpp
     SectionFeatures.cpp
     Sections.cpp
+    ShotRecorder.cpp
     StemEvents.cpp
     StemEventsFile.cpp
     StemNames.cpp
@@ -65,4 +68,5 @@ gtest_discover_tests(a3-analysis-tests)
 add_test(NAME a3-analysis-event-core-juce-free
     COMMAND sh -c "! grep -nE 'juce::|juce_' \"$@\"" sh
             ${PROJECT_SOURCE_DIR}/src/EventDocument.h ${PROJECT_SOURCE_DIR}/src/EventDocument.cpp
-            ${PROJECT_SOURCE_DIR}/src/PathRecorder.h ${PROJECT_SOURCE_DIR}/src/PathRecorder.cpp)
+            ${PROJECT_SOURCE_DIR}/src/PathRecorder.h ${PROJECT_SOURCE_DIR}/src/PathRecorder.cpp
+            ${PROJECT_SOURCE_DIR}/src/ShotRecorder.h ${PROJECT_SOURCE_DIR}/src/ShotRecorder.cpp)

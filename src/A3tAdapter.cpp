@@ -261,6 +261,19 @@ namespace a3tadapter
 		fillTable (events, table, widthOf, widthPathOf);
 	}
 
+	a3t::Event toA3tShot (const stemevents::Event& e) { return a3tShotOf (e); }
+
+	stemevents::Event shotAsIs (const a3t::Event& e)
+	{
+		auto shot = shotOf (e);
+		shot.lengthBars = e.bars;
+		shot.speed = e.speed;
+		return shot;
+	}
+
+	a3t::Shape a3tShapeOf (motionlite::Shape shape) { return shapeTo (shape); }
+	motionlite::Shape shapeOf (a3t::Shape shape) { return shapeFrom (shape); }
+
 	std::vector<a3t::Event> toA3t (const stemevents::EventList& shots, const std::vector<a3t::Event>& keepOthersFrom)
 	{
 		std::vector<a3t::Event> result;

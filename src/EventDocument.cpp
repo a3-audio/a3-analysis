@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "EventDocument.h"
 
+#include "A3tAdapter.h"
+
 #include <a3t/Model.h>
 
 #include <algorithm>
@@ -11,6 +13,29 @@
 namespace
 {
 constexpr int unknownSlot = 3; // a3t::EventList::slotKind of an unknown event: never occupied
+static_assert(a3t::maxEvents == stemevents::maxEvents, "the deck's list and the format hold as many events");
+
+const std::string noSuchEvent = "no such event";
+const std::string slotTaken = "this stem already has an event of that kind on that beat";
+
+int slotKindOf(a3t::EventType type)
+{
+    a3t::Event probe;
+    probe.type = type;
+    return a3t::EventList::slotKind(probe);
+}
+
+// The deck's slot (stemevents::EventList::indexAt), per slot kind.
+bool inDeckSlot(const a3t::Event& e, int stem, double beat, int kind)
+{
+    return kind != unknownSlot && a3t::EventList::slotKind(e) == kind && e.stem == stem
+        && std::abs(e.beat - beat) <= EventDocument::slotTolerance;
+}
+
+bool legalShot(const stemevents::Shot& shot)
+{
+    return motionlite::validLength(shot.lengthBars) == shot.lengthBars && motionlite::validSpeed(shot.speed) == shot.speed;
+}
 
 // a3t::EventList's order (Events.cpp keeps its comparator private): beat, stem, position before
 // shot before width.
@@ -203,6 +228,12 @@ EventDocument::Edit EventDocument::insertEvent(a3t::Event event)
     edit.error = problemWith(event);
     if (!edit.ok())
         return edit;
+    return insertUnchecked(std::move(event));
+}
+
+EventDocument::Edit EventDocument::insertUnchecked(a3t::Event event)
+{
+    Edit edit;
     edit.change.toIndex = sortedPosition(event);
     edit.change.after = std::move(event);
     apply(edit.change);
@@ -237,6 +268,12 @@ EventDocument::Edit EventDocument::replaceEvent(int index, a3t::Event event)
     edit.error = problemWith(event, index);
     if (!edit.ok())
         return edit;
+    return replaceUnchecked(index, std::move(event));
+}
+
+EventDocument::Edit EventDocument::replaceUnchecked(int index, a3t::Event event)
+{
+    Edit edit;
     edit.change.before = list[(size_t)index];
     edit.change.fromIndex = index;
     // Where it lands once taken out: the position in the list without it.
@@ -258,4 +295,152 @@ bool EventDocument::dirty() const
 void EventDocument::markSaved()
 {
     savedState = state;
+}
+
+
+bool EventDocument::validIndex(int index) const
+{
+    return index >= 0 && index < (int)list.size();
+}
+
+EventDocument::Edit EventDocument::refused(std::string why)
+{
+    Edit edit;
+    edit.error = std::move(why);
+    return edit;
+}
+
+// The deck's edit of the event at a valid `index`: under Rules::format checked as replaceEvent
+// checks; an event left exactly as it was is a yes without a step.
+EventDocument::Edit EventDocument::deckReplace(int index, a3t::Event updated, Rules rules)
+{
+    if (rules == Rules::format)
+        if (auto problem = problemWith(updated, index); !problem.empty())
+            return refused(std::move(problem));
+    if (updated == list[(size_t)index])
+    {
+        Edit unchanged;
+        unchanged.index = index;
+        return unchanged;
+    }
+    return replaceUnchecked(index, std::move(updated));
+}
+
+EventDocument::Placed EventDocument::add(a3t::Event event, Rules rules)
+{
+    Placed placed;
+    if (indexAt(event.stem, event.beat, event.type) >= 0)
+    {
+        placed.result = Add::occupied;
+        placed.error = slotTaken;
+        return placed;
+    }
+    if ((int)list.size() >= a3t::maxEvents)
+    {
+        placed.result = Add::full;
+        placed.error = "a track holds at most " + std::to_string(a3t::maxEvents) + " events";
+        return placed;
+    }
+    if (rules == Rules::format)
+        if (auto problem = problemWith(event); !problem.empty())
+        {
+            placed.result = Add::invalid;
+            placed.error = std::move(problem);
+            return placed;
+        }
+    placed.result = Add::added;
+    placed.index = insertUnchecked(std::move(event)).index;
+    return placed;
+}
+
+EventDocument::Edit EventDocument::nudge(int index, double beats, Rules rules)
+{
+    if (!validIndex(index))
+        return refused(noSuchEvent);
+    auto moved = list[(size_t)index];
+    moved.beat += beats;
+    moved.origin = a3t::Origin::hand;
+    // The deck asks for the first event in the target slot, which may be this one even when a
+    // later one is within the tolerance too.
+    const auto target = indexAt(moved.stem, moved.beat, moved.type);
+    if (target >= 0 && target != index)
+        return refused(slotTaken);
+    return deckReplace(index, std::move(moved), rules);
+}
+
+EventDocument::Edit EventDocument::setActive(int index, bool active, Rules rules)
+{
+    if (!validIndex(index))
+        return refused(noSuchEvent);
+    auto updated = list[(size_t)index];
+    updated.active = active;
+    updated.origin = a3t::Origin::hand;
+    return deckReplace(index, std::move(updated), rules);
+}
+
+EventDocument::Edit EventDocument::setShot(int index, const stemevents::Shot& shot, Rules rules)
+{
+    const auto current = shotAt(index);
+    if (!current)
+        return refused(validIndex(index) ? "not a shot" : noSuchEvent);
+    if (!legalShot(shot))
+        return refused("a shot is 1/4 to 8 bars long and x1/4 to x4 fast");
+    if (*current == shot)
+        return refused("the event already has this shot");
+    auto updated = list[(size_t)index];
+    updated.shape = a3tadapter::a3tShapeOf(shot.shape);
+    updated.bars = shot.lengthBars;
+    updated.reversed = shot.reversed;
+    updated.speed = shot.speed;
+    updated.origin = a3t::Origin::hand;
+    return deckReplace(index, std::move(updated), rules);
+}
+
+EventDocument::Edit EventDocument::applyKey(int index, stemevents::ShotKey key, Rules rules)
+{
+    const auto current = shotAt(index);
+    if (!current)
+        return refused(validIndex(index) ? "not a shot" : noSuchEvent);
+    return setShot(index, stemevents::afterKey(*current, key), rules);
+}
+
+std::optional<stemevents::Shot> EventDocument::shotAt(int index) const
+{
+    if (!validIndex(index) || list[(size_t)index].type != a3t::EventType::shot)
+        return std::nullopt;
+    return stemevents::shotOf(a3tadapter::shotAsIs(list[(size_t)index]));
+}
+
+int EventDocument::indexAt(int stem, double beat, a3t::EventType type) const
+{
+    const auto kind = slotKindOf(type);
+    for (int i = 0; i < (int)list.size(); ++i)
+        if (inDeckSlot(list[(size_t)i], stem, beat, kind))
+            return i;
+    return -1;
+}
+
+// Sorted by beat: the last match is the latest start.
+int EventDocument::indexCovering(int stem, double beat) const
+{
+    int found = -1;
+    for (int i = 0; i < (int)list.size(); ++i)
+    {
+        const auto& e = list[(size_t)i];
+        if (e.beat - slotTolerance > beat)
+            break;
+        if (e.type != a3t::EventType::shot)
+            continue;
+        const auto end = e.beat + e.bars * motionlite::beatsPerBar;
+        if (e.stem == stem && beat < end)
+            found = i;
+    }
+    return found;
+}
+
+int EventDocument::shownInSettings(int stem, bool standing, double playheadBeat) const
+{
+    if (!standing || !std::isfinite(playheadBeat))
+        return -1;
+    return indexCovering(stem, playheadBeat);
 }

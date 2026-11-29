@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Raphael Eismann
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The events of the open track while they are edited: no window, no file. Every edit is checked
-// against what the format and StemDeck accept and refused whole (nothing changes) when it fails.
+// against what the format and StemDeck accept and refused whole (nothing changes) when it fails;
+// the deck's own edits (add, nudge, ...) default to the deck's rules alone (Rules::deck).
 #pragma once
+
+#include "StemEvents.h"
 
 #include <a3t/Events.h>
 
@@ -31,6 +34,26 @@ public:
         bool ok() const { return error.empty(); }
     };
 
+    // Which rules an edit of the deck's kind is checked against. deck: exactly what StemDeck's
+    // stemevents::EventList accepts (values unchecked, e.g. a 3-bar shot is kept); format: that,
+    // and what problemWith would refuse.
+    enum class Rules { deck, format };
+
+    // EventList::Add, plus invalid: refused by Rules::format on the event's values.
+    enum class Add { added, occupied, full, invalid };
+
+    struct Placed
+    {
+        Add result = Add::invalid;
+        int index = -1;     // where the event now is; -1 when refused
+        std::string error;  // why it was refused; empty when added
+        bool ok() const { return result == Add::added; }
+    };
+
+    // "The same slot" of the deck: one stem, one slot kind, beats this close (float arithmetic on
+    // the grid). stemevents' own value.
+    static constexpr double slotTolerance = 1e-6;
+
     // `events` sorted as a3t::EventList sorts them (as the reader gives them).
     explicit EventDocument(std::vector<a3t::Event> sortedEvents);
 
@@ -43,6 +66,33 @@ public:
     Edit insertEvent(a3t::Event);
     Edit eraseEvent(int index);
     Edit replaceEvent(int index, a3t::Event);
+
+    // The deck's edits (stemevents::EventList's, with the same answers). Each accepted change is
+    // one undo step; an accepted edit that leaves the event exactly as it was (a nudge by 0 of a
+    // hand event, ACTIVE to what it is) says yes and records nothing. Refused: nothing changes.
+    //
+    // add: occupied when the slot is taken (checked first), full at a3t::maxEvents. The origin
+    // stays as given.
+    Placed add(a3t::Event, Rules = Rules::deck);
+    // nudge, setActive, setShot make the event a hand one, as the deck does. nudge is refused when
+    // the first event in the target slot is another one.
+    Edit nudge(int index, double beats, Rules = Rules::deck);
+    Edit setActive(int index, bool active, Rules = Rules::deck);
+    // The clip settings' edit of a shot: refused for a non-shot, a length or tempo outside their
+    // sets (under both rules), or the shot the event already is.
+    Edit setShot(int index, const stemevents::Shot&, Rules = Rules::deck);
+    // The clip settings' key: setShot with stemevents::afterKey of the event's shot.
+    Edit applyKey(int index, stemevents::ShotKey, Rules = Rules::deck);
+
+    // The shot of the event at `index`, as the clip settings show it; none for a non-shot.
+    std::optional<stemevents::Shot> shotAt(int index) const;
+    // The first event in the slot (stem, beat within slotTolerance, kind of `type`); -1 if none.
+    int indexAt(int stem, double beat, a3t::EventType type = a3t::EventType::shot) const;
+    // stemevents::EventList::indexCovering over the shots: the stem's shot whose length (as it is,
+    // valid or not) holds `beat`; of two, the later start. Active or not.
+    int indexCovering(int stem, double beat) const;
+    // stemevents::shownInSettings: indexCovering while the deck stands with a grid, else -1.
+    int shownInSettings(int stem, bool standing, double playheadBeat) const;
 
     bool dirty() const;
     void markSaved();
@@ -70,6 +120,11 @@ private:
         long long stateBefore = 0, stateAfter = 0;
     };
 
+    bool validIndex(int index) const;
+    static Edit refused(std::string why);
+    Edit insertUnchecked(a3t::Event);
+    Edit replaceUnchecked(int index, a3t::Event);
+    Edit deckReplace(int index, a3t::Event updated, Rules);
     void apply(const Change&);
     void record(const Change&);
     void selectResultOf(const Change&);
