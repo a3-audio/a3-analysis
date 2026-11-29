@@ -107,6 +107,22 @@ public:
     bool canRedo() const { return position < history.size(); }
     void beginGroup();
     void endGroup();
+    bool inGroup() const { return groupDepth > 0; }
+
+    // What a listener is told, after it happened: an accepted edit (one per change, also inside a
+    // group), an undo, a redo, and the close of the outermost group when it recorded a step.
+    // Refusals and edits that change nothing tell nothing.
+    enum class Notice { edited, undone, redone, groupClosed };
+    struct Listener
+    {
+        virtual ~Listener() = default;
+        // Runs on the editing thread. It may read the document, not edit it or change the listeners.
+        virtual void documentChanged(Notice) = 0;
+    };
+    // A listener added twice is told once. Listeners belong to this object: a copy of the document
+    // starts with none, and assigning a document to it keeps its own (and tells them nothing).
+    void addListener(Listener*);
+    void removeListener(Listener*);
 
     // Why the format or StemDeck would refuse `event` in this document (beside the event at
     // `ignoreIndex`, the one it replaces); empty when it fits.
@@ -130,7 +146,24 @@ private:
     void selectResultOf(const Change&);
     int sortedPosition(const a3t::Event&) const;
 
+    // Not copied with the document (see addListener).
+    class ListenerList
+    {
+    public:
+        ListenerList() = default;
+        ListenerList(const ListenerList&) {}
+        ListenerList& operator=(const ListenerList&) { return *this; }
+
+        void add(Listener*);
+        void remove(Listener*);
+        void notify(Notice) const;
+
+    private:
+        std::vector<Listener*> listeners;
+    };
+
     std::vector<a3t::Event> list;
+    ListenerList listeners;
     int selection = -1;
     long long state = 0, savedState = 0, nextState = 1;
     std::deque<Step> history;

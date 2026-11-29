@@ -19,17 +19,33 @@ namespace a3tadapter
 	// The shots among the events, as StemDeck's own; sorted by (beat, stem), at most
 	// stemevents::maxEvents. Bad values read as the stemevents file loader reads them.
 	std::vector<stemevents::Event> shotsFrom (const std::vector<a3t::Event>&);
+	// The same into `list`, emptied first: its memory is kept, so a later build with no more
+	// shots allocates nothing (EventPublisher, A³ Tunes' strip).
+	void shotsFrom (const std::vector<a3t::Event>&, stemevents::EventList& list);
+
+	// Working memory of the table forms that take it, kept by the caller between builds: room for
+	// a3t::maxEvents events and a path of maxPathPoints is reserved up front, so a build from a
+	// document allocates nothing.
+	struct TableBuffers
+	{
+		TableBuffers();
+		std::vector<int> order;
+		std::vector<PathPoint> points;
+		std::vector<WidthPoint> widthPoints;
+	};
 
 	// The active setpos/resetpos events, sorted by (stem, beat); of two on one slot
 	// the later in the input wins. Hostile values dropped or clamped; a path keeps its
 	// valid prefix (the format's rule). The table form carries the paths in its pool;
 	// the vector form is the start values alone (pathCount 0).
 	void positionsFrom (const std::vector<a3t::Event>&, PositionTable&);
+	void positionsFrom (const std::vector<a3t::Event>&, PositionTable&, TableBuffers&);
 	std::vector<PositionEvent> positionsFrom (const std::vector<a3t::Event>&);
 
 	// The active setwidth/resetwidth events, as positionsFrom. Widths clamped to 0..360
 	// degrees, a non-finite start value dropped.
 	void widthsFrom (const std::vector<a3t::Event>&, WidthTable&);
+	void widthsFrom (const std::vector<a3t::Event>&, WidthTable&, TableBuffers&);
 	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>&);
 
 	// One deck event as the a3t shot it is, and back, every value as it is (no set is

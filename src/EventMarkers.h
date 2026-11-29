@@ -59,6 +59,16 @@ namespace eventmarkers
 	// at most maxMarkers. Runs once per load or edit, never per paint.
 	std::vector<Marker> markersFrom (const stemevents::EventList&, const a3tadapter::PositionTable&,
 									 const a3tadapter::WidthTable&);
+	// Working memory of the fill-into form, kept by the caller between builds.
+	struct MarkerBuffers
+	{
+		std::vector<Marker> unsorted;
+		std::vector<int> order;
+	};
+	// The same into `out`, emptied first: with `out` and `buffers` kept, a later build with no
+	// more markers allocates nothing (A³ Tunes' strip rebuilds on every edit).
+	void markersFrom (const stemevents::EventList&, const a3tadapter::PositionTable&, const a3tadapter::WidthTable&,
+					  std::vector<Marker>& out, MarkerBuffers& buffers);
 
 	// The track time of a beat counted from the grid's first beat.
 	double eventSeconds (const stemevents::Event&, double firstBeat, double bpm);

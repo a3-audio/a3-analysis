@@ -608,3 +608,100 @@ TEST (A3tAdapter, LaterWidthOnTheSameSlotWinsAndTheListIsCapped)
 		many.push_back (widthEvent (i % 4, (double) i, 1.0));
 	EXPECT_EQ ((int) widthsFrom (many).size(), stemevents::maxEvents);
 }
+
+//==============================================================================
+// The fill-into forms: the same answers as the vector forms, into the caller's memory.
+namespace
+{
+	std::vector<a3t::Event> mixedTrack()
+	{
+		std::vector<a3t::Event> events;
+		for (int i = 0; i < 30; ++i)
+		{
+			events.push_back (shot (i % 4, (double) (i * 7 % 40)));   // repeats: the slot rule drops some
+			auto p = position (i % 4, (double) (i * 3 % 20), 10.0 * i, 5.0);
+			p.path = { { 0.5, 20.0, 5.0 }, { 1.0, 30.0, 5.0 } };
+			events.push_back (p);
+			a3t::Event w;
+			w.type = i % 3 == 0 ? a3t::EventType::resetwidth : a3t::EventType::setwidth;
+			w.stem = i % 4;
+			w.beat = (double) (i * 5 % 24);
+			w.width = 4.0 * i;
+			w.widthPath = { { 1.0, 90.0 } };
+			events.push_back (w);
+		}
+		events.push_back (shot (1, notANumber));
+		return events;
+	}
+
+	template <typename Table>
+	void expectSameTable (const Table& a, const Table& b)
+	{
+		ASSERT_EQ (a.count, b.count);
+		ASSERT_EQ (a.poolCount, b.poolCount);
+		for (int i = 0; i < a.count; ++i)
+		{
+			EXPECT_EQ (a[i].stem, b[i].stem);
+			EXPECT_EQ (a[i].beat, b[i].beat);
+			EXPECT_EQ (a[i].reset, b[i].reset);
+			EXPECT_EQ (a[i].pathStart, b[i].pathStart);
+			EXPECT_EQ (a[i].pathCount, b[i].pathCount);
+		}
+		for (int i = 0; i < a.poolCount; ++i)
+			EXPECT_EQ (a.pool[(size_t) i].beat, b.pool[(size_t) i].beat);
+	}
+}
+
+TEST (A3tAdapter, ShotsIntoAListAnswerAsTheVectorForm)
+{
+	const auto events = mixedTrack();
+	stemevents::EventList list;
+	list.add (stemevents::Event {});   // emptied first
+	shotsFrom (events, list);
+	const auto expected = shotsFrom (events);
+	ASSERT_EQ (list.events().size(), expected.size());
+	for (size_t i = 0; i < expected.size(); ++i)
+	{
+		EXPECT_EQ (list.events()[i].stem, expected[i].stem);
+		EXPECT_EQ (list.events()[i].beat, expected[i].beat);
+	}
+
+	const auto* memory = list.events().data();
+	shotsFrom (events, list);
+	EXPECT_EQ (list.events().data(), memory) << "refilled in its own memory";
+}
+
+TEST (A3tAdapter, TablesWithBuffersAnswerAsWithout)
+{
+	const auto events = mixedTrack();
+	TableBuffers buffers;
+	auto positions = std::make_unique<PositionTable>();
+	auto widths = std::make_unique<WidthTable>();
+	auto expectedPositions = std::make_unique<PositionTable>();
+	auto expectedWidths = std::make_unique<WidthTable>();
+	positionsFrom (events, *expectedPositions);
+	widthsFrom (events, *expectedWidths);
+
+	positionsFrom (events, *positions, buffers);
+	widthsFrom (events, *widths, buffers);
+	expectSameTable (*positions, *expectedPositions);
+	expectSameTable (*widths, *expectedWidths);
+
+	const auto* order = buffers.order.data();
+	positionsFrom (events, *positions, buffers);
+	widthsFrom (events, *widths, buffers);
+	expectSameTable (*positions, *expectedPositions);
+	EXPECT_EQ (buffers.order.data(), order);
+}
+
+// Of two on one slot the later in the input wins, also without a stable sort's buffer.
+TEST (A3tAdapter, TablesWithBuffersKeepTheLaterOfOneSlot)
+{
+	TableBuffers buffers;
+	auto table = std::make_unique<PositionTable>();
+	positionsFrom ({ position (2, 4.0, 10.0, 0.0), position (1, 4.0, 1.0, 0.0), position (2, 4.0, 20.0, 0.0),
+					 position (2, 4.0, 30.0, 0.0) }, *table, buffers);
+	ASSERT_EQ (table->size(), 2);
+	EXPECT_EQ ((*table)[0].stem, 1);
+	EXPECT_FLOAT_EQ ((*table)[1].azimuth, 30.0f);
+}

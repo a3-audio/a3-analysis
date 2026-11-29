@@ -10,12 +10,15 @@ add_executable(a3-analysis-tests
     AnalysisSteps.cpp
     BarPhase.cpp
     CachedGrid.cpp
+    EventBank.cpp
     EventDocument.cpp
     EventDocumentDeckRules.cpp
+    EventDocumentNotify.cpp
     EventDocumentParity.cpp
     EventDocumentUndo.cpp
     EventMarkerLayout.cpp
     EventMarkers.cpp
+    EventPublisher.cpp
     EventScheduler.cpp
     GridEdit.cpp
     LibraryGrids.cpp
@@ -63,10 +66,20 @@ target_compile_options(a3-analysis-tests PRIVATE -include ${gtest_stamp_header})
 include(GoogleTest)
 gtest_discover_tests(a3-analysis-tests)
 
+# Its own runner: it replaces the global operator new to count allocations, which must not reach
+# the shared runner above.
+add_executable(a3-analysis-alloc-tests EventPublisherAllocations.cpp)
+target_link_libraries(a3-analysis-alloc-tests PRIVATE a3-analysis GTest::gtest GTest::gtest_main)
+add_dependencies(a3-analysis-alloc-tests a3-analysis-gtest-stamp)
+target_compile_options(a3-analysis-alloc-tests PRIVATE -include ${gtest_stamp_header})
+gtest_discover_tests(a3-analysis-alloc-tests)
+
 # The event editing core (imported from A³ Tunes) is plain C++ over a3t: its own code names no JUCE
 # type, so the deck and Tunes can share it whatever their UI. a3t's own types still carry JUCE.
 add_test(NAME a3-analysis-event-core-juce-free
     COMMAND sh -c "! grep -nE 'juce::|juce_' \"$@\"" sh
             ${PROJECT_SOURCE_DIR}/src/EventDocument.h ${PROJECT_SOURCE_DIR}/src/EventDocument.cpp
             ${PROJECT_SOURCE_DIR}/src/PathRecorder.h ${PROJECT_SOURCE_DIR}/src/PathRecorder.cpp
-            ${PROJECT_SOURCE_DIR}/src/ShotRecorder.h ${PROJECT_SOURCE_DIR}/src/ShotRecorder.cpp)
+            ${PROJECT_SOURCE_DIR}/src/ShotRecorder.h ${PROJECT_SOURCE_DIR}/src/ShotRecorder.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventBank.h ${PROJECT_SOURCE_DIR}/src/EventBank.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventPublisher.h ${PROJECT_SOURCE_DIR}/src/EventPublisher.cpp)

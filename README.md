@@ -18,6 +18,7 @@ unchanged.
 | Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
 | Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `EventScheduler` (the spatial laws, `Buses.h` and `PadState.h` they use are a3-library's `src/a3-spatial`) |
 | Event editing | `EventDocument` (the events of one track while they are edited: format checks, undo/redo with groups), `PathRecorder` (a REC gesture into a Pos or Width set's path). Imported on 2026-11-29 from A³ Tunes `e74ffe5` (history stays in a3-tunes). Plain C++ over `a3t::Event`: errors are `std::string`; saving stays with the consumer, since it needs the a3t writer, which `a3-analysis` does not link |
+| To the audio thread | `EventPublisher` (rebuilds the shots, position and width tables after every document change and hands them to the app's sinks; a REC gesture publishes when the app's timer calls `drain()` and once at its end), `EventBank.h` (`TripleBuffer`, `TripleBank`, `TripleTable`: lock-free and allocation-free hand-over to one audio thread; moved here from StemDeck on 2026-11-29) |
 
 ## Targets
 

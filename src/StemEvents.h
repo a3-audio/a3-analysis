@@ -71,6 +71,8 @@ namespace stemevents
 		// over. -1 if none. Active or not: the settings show either.
 		int indexCovering (int stem, double beat) const;
 		const std::vector<Event>& events() const { return list; }
+		// Empty again; the memory stays, so refilling up to the old size allocates nothing.
+		void clear();
 
 	private:
 		bool validIndex (int index) const;

@@ -331,3 +331,37 @@ TEST (EventMarkers, AShotKeepsItsStateInTheModel)
 	EXPECT_FLOAT_EQ (rect->y, asEvent->y);
 	EXPECT_FLOAT_EQ (rect->h, asEvent->h);
 }
+
+// The fill-into form: the same markers in the same order, into the caller's memory.
+TEST (EventMarkers, BuildIntoBuffersAnswersAsTheVectorForm)
+{
+	stemevents::EventList shots;
+	Tables t;
+	for (int i = 0; i < 60; ++i)
+	{
+		const auto beat = (double) (i * 7 % 23);
+		shots.add (shot (i % 4, beat, motionlite::Shape::rise));
+		t.positions->add (i % 2 == 0 ? setpos (i % 4, beat) : resetpos (i % 4, beat), nullptr, 0);
+		t.widths->add (setwidth (i % 3, beat), nullptr, 0);
+		if (i % 5 == 0)   // equal (beat, stem) inside one table on purpose: the order must stay the input's
+			t.positions->add (i % 2 == 0 ? resetpos (i % 4, beat) : setpos (i % 4, beat), nullptr, 0);
+	}
+	const auto expected = eventmarkers::markersFrom (shots, *t.positions, *t.widths);
+
+	std::vector<Marker> markers { Marker {} };   // emptied first
+	eventmarkers::MarkerBuffers buffers;
+	eventmarkers::markersFrom (shots, *t.positions, *t.widths, markers, buffers);
+	ASSERT_EQ (markers.size(), expected.size());
+	for (size_t i = 0; i < expected.size(); ++i)
+	{
+		EXPECT_EQ (markers[i].stem, expected[i].stem) << i;
+		EXPECT_EQ (markers[i].beat, expected[i].beat) << i;
+		EXPECT_EQ (markers[i].kind, expected[i].kind) << i;
+		EXPECT_EQ (markers[i].lengthBeats, expected[i].lengthBeats) << i;
+	}
+
+	const auto* memory = markers.data();
+	eventmarkers::markersFrom (shots, *t.positions, *t.widths, markers, buffers);
+	EXPECT_EQ (markers.data(), memory);
+	EXPECT_EQ (markers.size(), expected.size());
+}

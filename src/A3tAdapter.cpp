@@ -108,30 +108,29 @@ namespace a3tadapter
 			return count;
 		}
 
-		std::vector<PathPoint> pathOf (const a3t::Event& e)
+		// The event's valid path into `points` (emptied first, its memory kept).
+		void pathInto (const a3t::Event& e, std::vector<PathPoint>& points)
 		{
 			const int count = validPrefix (e.path, [] (const a3t::PathPoint& point)
 			{
 				return std::isfinite (point.azimuth) && std::isfinite (point.elevation);
 			});
-			std::vector<PathPoint> points;
+			points.clear();
 			for (int i = 0; i < count; ++i)
 			{
 				const auto& point = e.path[(size_t) i];
 				points.push_back ({ point.beatOffset, clampedAzimuth (point.azimuth), clampedElevation (point.elevation) });
 			}
-			return points;
 		}
 
 		float clampedWidth (double width) { return (float) std::clamp (width, a3t::minWidthDegrees, a3t::maxWidthDegrees); }
 
-		std::vector<WidthPoint> widthPathOf (const a3t::Event& e)
+		void widthPathInto (const a3t::Event& e, std::vector<WidthPoint>& points)
 		{
 			const int count = validPrefix (e.widthPath, [] (const a3t::WidthPoint& point) { return std::isfinite (point.width); });
-			std::vector<WidthPoint> points;
+			points.clear();
 			for (int i = 0; i < count; ++i)
 				points.push_back ({ e.widthPath[(size_t) i].beatOffset, clampedWidth (e.widthPath[(size_t) i].width) });
-			return points;
 		}
 
 		std::optional<WidthEvent> widthOf (const a3t::Event& e)
@@ -152,52 +151,56 @@ namespace a3tadapter
 			return w;
 		}
 
-		// An event as converted, with the a3t event it came from (for its path).
-		template <typename Event>
-		struct Converted
+		// The indices of the events `convert` takes, sorted by (stem, beat); of two on one slot the
+		// later in the input wins; capped at stemevents::maxEvents. Shared by positions and widths.
+		// Ties sort by index, which is what a stable sort gives, without the buffer one allocates.
+		// A converted event keeps its source's stem and beat, so the source is sorted.
+		template <typename Convert>
+		void stemTimeline (const std::vector<a3t::Event>& events, Convert convert, std::vector<int>& order)
 		{
-			Event event;
-			const a3t::Event* source;
-		};
+			order.clear();
+			for (int i = 0; i < (int) events.size(); ++i)
+				if (convert (events[(size_t) i]))
+					order.push_back (i);
 
-		// Sorted by (stem, beat); of two on one slot the later in the input wins; capped
-		// at stemevents::maxEvents. Shared by positions and widths.
-		template <typename Event, typename Convert>
-		std::vector<Converted<Event>> stemTimeline (const std::vector<a3t::Event>& events, Convert convert)
-		{
-			std::vector<Converted<Event>> converted;
-			for (const auto& e : events)
-				if (const auto c = convert (e))
-					converted.push_back ({ *c, &e });
-
-			std::stable_sort (converted.begin(), converted.end(), [] (const auto& a, const auto& b)
+			std::sort (order.begin(), order.end(), [&events] (int a, int b)
 			{
-				return a.event.stem != b.event.stem ? a.event.stem < b.event.stem : a.event.beat < b.event.beat;
+				const auto& ea = events[(size_t) a];
+				const auto& eb = events[(size_t) b];
+				if (ea.stem != eb.stem)
+					return ea.stem < eb.stem;
+				if (ea.beat != eb.beat)
+					return ea.beat < eb.beat;
+				return a < b;
 			});
 
 			// Equal slots are now neighbours in input order: keep the last of each run.
-			std::vector<Converted<Event>> result;
-			for (const auto& c : converted)
+			size_t kept = 0;
+			for (size_t i = 0; i < order.size(); ++i)
 			{
-				if (! result.empty() && result.back().event.stem == c.event.stem && result.back().event.beat == c.event.beat)
-					result.back() = c;
+				const auto& e = events[(size_t) order[i]];
+				const bool sameSlot = kept > 0 && events[(size_t) order[kept - 1]].stem == e.stem
+					&& events[(size_t) order[kept - 1]].beat == e.beat;
+				if (sameSlot)
+					order[kept - 1] = order[i];
 				else
-					result.push_back (c);
+					order[kept++] = order[i];
 			}
-			if ((int) result.size() > stemevents::maxEvents)
-				result.resize (stemevents::maxEvents);
-			return result;
+			order.resize (std::min (kept, (size_t) stemevents::maxEvents));
 		}
 
 		// The timeline with every path in the table's pool, in event order.
-		template <typename Event, typename Point, typename Convert, typename PathOf>
-		void fillTable (const std::vector<a3t::Event>& events, PathTable<Event, Point>& table, Convert convert, PathOf pathOf)
+		template <typename Event, typename Point, typename Convert, typename PathInto>
+		void fillTable (const std::vector<a3t::Event>& events, PathTable<Event, Point>& table, std::vector<int>& order,
+						std::vector<Point>& points, Convert convert, PathInto pathInto)
 		{
 			table.clear();
-			for (const auto& c : stemTimeline<Event> (events, convert))
+			stemTimeline (events, convert, order);
+			for (const int i : order)
 			{
-				const auto points = pathOf (*c.source);
-				table.add (c.event, points.data(), (int) points.size());
+				const auto& source = events[(size_t) i];
+				pathInto (source, points);
+				table.add (*convert (source), points.data(), (int) points.size());
 			}
 		}
 
@@ -205,9 +208,11 @@ namespace a3tadapter
 		template <typename Event, typename Convert>
 		std::vector<Event> startValues (const std::vector<a3t::Event>& events, Convert convert)
 		{
+			std::vector<int> order;
+			stemTimeline (events, convert, order);
 			std::vector<Event> result;
-			for (const auto& c : stemTimeline<Event> (events, convert))
-				result.push_back (c.event);
+			for (const int i : order)
+				result.push_back (*convert (events[(size_t) i]));
 			return result;
 		}
 
@@ -233,12 +238,25 @@ namespace a3tadapter
 
 	std::vector<stemevents::Event> shotsFrom (const std::vector<a3t::Event>& events)
 	{
-		// The list's own add: the same slot rule, order and cap as everywhere else.
 		stemevents::EventList list;
+		shotsFrom (events, list);
+		return list.events();
+	}
+
+	void shotsFrom (const std::vector<a3t::Event>& events, stemevents::EventList& list)
+	{
+		// The list's own add: the same slot rule, order and cap as everywhere else.
+		list.clear();
 		for (const auto& e : events)
 			if (e.type == a3t::EventType::shot && validStem (e.stem) && std::isfinite (e.beat))
 				list.add (shotOf (e));
-		return list.events();
+	}
+
+	TableBuffers::TableBuffers()
+	{
+		order.reserve ((size_t) a3t::maxEvents);
+		points.reserve ((size_t) maxPathPoints);
+		widthPoints.reserve ((size_t) maxPathPoints);
 	}
 
 	std::vector<PositionEvent> positionsFrom (const std::vector<a3t::Event>& events)
@@ -248,7 +266,13 @@ namespace a3tadapter
 
 	void positionsFrom (const std::vector<a3t::Event>& events, PositionTable& table)
 	{
-		fillTable (events, table, positionOf, pathOf);
+		TableBuffers buffers;
+		positionsFrom (events, table, buffers);
+	}
+
+	void positionsFrom (const std::vector<a3t::Event>& events, PositionTable& table, TableBuffers& buffers)
+	{
+		fillTable (events, table, buffers.order, buffers.points, positionOf, pathInto);
 	}
 
 	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>& events)
@@ -258,7 +282,13 @@ namespace a3tadapter
 
 	void widthsFrom (const std::vector<a3t::Event>& events, WidthTable& table)
 	{
-		fillTable (events, table, widthOf, widthPathOf);
+		TableBuffers buffers;
+		widthsFrom (events, table, buffers);
+	}
+
+	void widthsFrom (const std::vector<a3t::Event>& events, WidthTable& table, TableBuffers& buffers)
+	{
+		fillTable (events, table, buffers.order, buffers.widthPoints, widthOf, widthPathInto);
 	}
 
 	a3t::Event toA3tShot (const stemevents::Event& e) { return a3tShotOf (e); }

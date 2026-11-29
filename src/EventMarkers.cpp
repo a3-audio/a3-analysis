@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
 namespace eventmarkers
 {
@@ -124,16 +125,39 @@ namespace eventmarkers
 									 const a3tadapter::WidthTable& widths)
 	{
 		std::vector<Marker> out;
-		out.reserve ((size_t) ((int) shots.events().size() + positions.size() + widths.size()));
-		for (const auto& event : shots.events())
-			out.push_back (markerOf (event));
-		addTable (out, positions, Kind::posSet, Kind::posReset);
-		addTable (out, widths, Kind::widthSet, Kind::widthReset);
-		std::stable_sort (out.begin(), out.end(), [] (const Marker& a, const Marker& b)
-		{
-			return a.beat != b.beat ? a.beat < b.beat : a.stem < b.stem;
-		});
+		MarkerBuffers buffers;
+		markersFrom (shots, positions, widths, out, buffers);
 		return out;
+	}
+
+	void markersFrom (const stemevents::EventList& shots, const a3tadapter::PositionTable& positions,
+					  const a3tadapter::WidthTable& widths, std::vector<Marker>& out, MarkerBuffers& buffers)
+	{
+		auto& unsorted = buffers.unsorted;
+		unsorted.clear();
+		for (const auto& event : shots.events())
+			unsorted.push_back (markerOf (event));
+		addTable (unsorted, positions, Kind::posSet, Kind::posReset);
+		addTable (unsorted, widths, Kind::widthSet, Kind::widthReset);
+
+		// By beat, then stem, then the order above: a stable sort, without the buffer one allocates.
+		auto& order = buffers.order;
+		order.resize (unsorted.size());
+		std::iota (order.begin(), order.end(), 0);
+		std::sort (order.begin(), order.end(), [&unsorted] (int a, int b)
+		{
+			const auto& ma = unsorted[(size_t) a];
+			const auto& mb = unsorted[(size_t) b];
+			if (ma.beat != mb.beat)
+				return ma.beat < mb.beat;
+			if (ma.stem != mb.stem)
+				return ma.stem < mb.stem;
+			return a < b;
+		});
+
+		out.clear();
+		for (const int i : order)
+			out.push_back (unsorted[(size_t) i]);
 	}
 
 	double eventSeconds (const stemevents::Event& event, double firstBeat, double bpm)

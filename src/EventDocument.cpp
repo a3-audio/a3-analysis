@@ -170,6 +170,7 @@ void EventDocument::record(const Change& change)
     if (groupDepth > 0 && groupHasStep)
     {
         history.back().changes.push_back(change);
+        listeners.notify(Notice::edited);
         return;
     }
     history.push_back({{change}, state, nextState++});
@@ -178,6 +179,7 @@ void EventDocument::record(const Change& change)
     if ((int)history.size() > historyCap)
         history.pop_front();
     position = history.size();
+    listeners.notify(Notice::edited);
 }
 
 void EventDocument::selectResultOf(const Change& change)
@@ -195,6 +197,7 @@ bool EventDocument::undo()
         apply(inverseOf(*it));
     selectResultOf(inverseOf(step.changes.front()));
     state = step.stateBefore;
+    listeners.notify(Notice::undone);
     return true;
 }
 
@@ -207,6 +210,7 @@ bool EventDocument::redo()
         apply(change);
     selectResultOf(step.changes.back());
     state = step.stateAfter;
+    listeners.notify(Notice::redone);
     return true;
 }
 
@@ -218,8 +222,12 @@ void EventDocument::beginGroup()
 
 void EventDocument::endGroup()
 {
-    if (groupDepth > 0 && --groupDepth == 0)
-        groupHasStep = false;
+    if (groupDepth == 0 || --groupDepth > 0)
+        return;
+    const auto recorded = groupHasStep;
+    groupHasStep = false;
+    if (recorded)
+        listeners.notify(Notice::groupClosed);
 }
 
 EventDocument::Edit EventDocument::insertEvent(a3t::Event event)
@@ -443,4 +451,31 @@ int EventDocument::shownInSettings(int stem, bool standing, double playheadBeat)
     if (!standing || !std::isfinite(playheadBeat))
         return -1;
     return indexCovering(stem, playheadBeat);
+}
+
+void EventDocument::addListener(Listener* listener)
+{
+    listeners.add(listener);
+}
+
+void EventDocument::removeListener(Listener* listener)
+{
+    listeners.remove(listener);
+}
+
+void EventDocument::ListenerList::add(Listener* listener)
+{
+    if (std::find(listeners.begin(), listeners.end(), listener) == listeners.end())
+        listeners.push_back(listener);
+}
+
+void EventDocument::ListenerList::remove(Listener* listener)
+{
+    listeners.erase(std::remove(listeners.begin(), listeners.end(), listener), listeners.end());
+}
+
+void EventDocument::ListenerList::notify(Notice notice) const
+{
+    for (auto* listener : listeners)
+        listener->documentChanged(notice);
 }

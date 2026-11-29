@@ -48,6 +48,8 @@ namespace stemevents
 		return Add::added;
 	}
 
+	void EventList::clear() { list.clear(); }
+
 	bool EventList::remove (int index)
 	{
 		if (! validIndex (index))
