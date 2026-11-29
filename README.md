@@ -17,6 +17,7 @@ unchanged.
 | Tempo, bar, sections | `TempoAnalysis`, `BarPhase`, `SectionAnalysis`, `Sections`, `CachedGrid`, `GridEdit`, `AnalysisSteps.h`, `LibraryGrids`, `GridAction.h` |
 | Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
 | Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `EventScheduler` (the spatial laws, `Buses.h` and `PadState.h` they use are a3-library's `src/a3-spatial`) |
+| Event editing | `EventDocument` (the events of one track while they are edited: format checks, undo/redo with groups), `PathRecorder` (a REC gesture into a Pos or Width set's path). Imported on 2026-11-29 from A³ Tunes `e74ffe5` (history stays in a3-tunes). Plain C++ over `a3t::Event`: errors are `std::string`; saving stays with the consumer, since it needs the a3t writer, which `a3-analysis` does not link |
 
 ## Targets
 

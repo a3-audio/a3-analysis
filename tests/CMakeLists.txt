@@ -10,6 +10,8 @@ add_executable(a3-analysis-tests
     AnalysisSteps.cpp
     BarPhase.cpp
     CachedGrid.cpp
+    EventDocument.cpp
+    EventDocumentUndo.cpp
     EventMarkerLayout.cpp
     EventMarkers.cpp
     EventScheduler.cpp
@@ -20,6 +22,7 @@ add_executable(a3-analysis-tests
     NiStemInfo.cpp
     NiStemReader.cpp
     NiStems.cpp
+    PathRecorder.cpp
     PlaylistM3u.cpp
     PositionEvents.cpp
     PosesAgreeWithTheFormat.cpp
@@ -56,3 +59,10 @@ target_compile_options(a3-analysis-tests PRIVATE -include ${gtest_stamp_header})
 
 include(GoogleTest)
 gtest_discover_tests(a3-analysis-tests)
+
+# The event editing core (imported from A³ Tunes) is plain C++ over a3t: its own code names no JUCE
+# type, so the deck and Tunes can share it whatever their UI. a3t's own types still carry JUCE.
+add_test(NAME a3-analysis-event-core-juce-free
+    COMMAND sh -c "! grep -nE 'juce::|juce_' \"$@\"" sh
+            ${PROJECT_SOURCE_DIR}/src/EventDocument.h ${PROJECT_SOURCE_DIR}/src/EventDocument.cpp
+            ${PROJECT_SOURCE_DIR}/src/PathRecorder.h ${PROJECT_SOURCE_DIR}/src/PathRecorder.cpp)

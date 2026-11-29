@@ -88,6 +88,7 @@ add_library(a3-analysis STATIC
     src/A3tAdapter.cpp
     src/BarPhase.cpp
     src/CachedGrid.cpp
+    src/EventDocument.cpp
     src/EventMarkers.cpp
     src/EventScheduler.cpp
     src/FileLock.cpp
@@ -98,6 +99,7 @@ add_library(a3-analysis STATIC
     src/NiStemInfo.cpp
     src/NiStemReader.cpp
     src/NiStems.cpp
+    src/PathRecorder.cpp
     src/PlaylistM3u.cpp
     src/SectionAnalysis.cpp
     src/Sections.cpp
