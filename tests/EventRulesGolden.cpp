@@ -2,8 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <gtest/gtest.h>
 
+#include <functional>
+#include <set>
+#include <string>
+
 #include "EventRules/Constants.h"
 #include "EventRules/Numeric.h"
+#include "EventRules/Passages.h"
 #include "EventRulesGolden.h"
 
 using namespace eventrules;
@@ -112,4 +117,164 @@ TEST (EventRulesGolden, BarTotalsAreThePythons)
 			EXPECT_EQ ("", golden::sameBits (brights[(size_t) bar], bars.totalBright (bar))) << c["name"].toString() << " bar " << bar;
 		}
 	}
+}
+
+// --- passages, case by case ----------------------------------------------------------------------
+
+namespace
+{
+	Kind kindNamed (const juce::String& name)
+	{
+		for (const auto kind : { Kind::brk, Kind::solo, Kind::highs, Kind::hats, Kind::build, Kind::fill, Kind::ret,
+								 Kind::groove, Kind::dropout, Kind::entry })
+			if (name == kindName (kind))
+				return kind;
+		ADD_FAILURE() << "unknown kind " << name;
+		return Kind::brk;
+	}
+
+	std::string text (const std::vector<Passage>& passages)
+	{
+		std::string result;
+		for (const auto& p : passages)
+			result += std::string ("(") + kindName (p.kind) + " " + std::to_string (p.start) + " " + std::to_string (p.end)
+					+ " " + std::to_string (p.stem) + ")";
+		return result;
+	}
+
+	std::vector<Passage> passagesOf (const juce::var& list)
+	{
+		std::vector<Passage> result;
+		for (const auto& p : *list.getArray())
+			result.push_back ({ kindNamed (p[0].toString()), (int) p[1], (int) p[2], p[3].isVoid() ? noStem : (int) p[3] });
+		return result;
+	}
+
+	std::string flags (const std::function<bool (int)>& test, int count)
+	{
+		std::string result;
+		for (int i = 0; i < count; ++i)
+			result += test (i) ? '1' : '0';
+		return result;
+	}
+
+	// Every case of the fixture with its name, its Bars and what the Python found.
+	template <class Check>
+	void forEachCase (Check check)
+	{
+		for (const auto& c : *golden::fixture()["cases"].getArray())
+		{
+			SCOPED_TRACE (c["name"].toString().toStdString());
+			check (c, golden::barsOf (c["bars"]));
+		}
+	}
+}
+
+TEST (EventRulesGolden, TheOrderIsThePythons)
+{
+	const auto& order = golden::fixture()["constants"]["ORDER"];
+	ASSERT_EQ (10, order.size());
+	for (int i = 0; i < order.size(); ++i)
+		EXPECT_EQ (i, (int) kindNamed (order[i].toString()));
+}
+
+TEST (EventRulesGolden, PassagesAreThePythons)
+{
+	forEachCase ([] (const juce::var& c, const Bars& bars)
+	{
+		EXPECT_EQ (text (passagesOf (c["passages"])), text (findPassages (bars)));
+		EXPECT_EQ (text (passagesOf (c["all_passages"])), text (findAllPassages (bars)));
+	});
+}
+
+TEST (EventRulesGolden, GapsAreThePythons)
+{
+	forEachCase ([] (const juce::var& c, const Bars& bars)
+	{
+		std::vector<Gap> expected;
+		for (const auto& g : *c["gaps"].getArray())
+			expected.push_back ({ (int) g[0], (int) g[1] });
+		const auto found = findGaps (bars);
+		ASSERT_EQ (expected.size(), found.size());
+		for (size_t i = 0; i < found.size(); ++i)
+			EXPECT_TRUE (expected[i] == found[i]) << i << ": " << found[i].start << "-" << found[i].end;
+	});
+}
+
+TEST (EventRulesGolden, ReferencesAreThePythons)
+{
+	forEachCase ([] (const juce::var& c, const Bars& bars)
+	{
+		if (c["references"].isVoid())
+			return;
+		const auto expected = golden::hexes (c["references"]);
+		const auto found = references (bars);
+		for (int s = 0; s < Bars::stems; ++s)
+			EXPECT_EQ ("", golden::sameBits (expected[(size_t) s], found[(size_t) s])) << "stem " << s;
+	});
+}
+
+TEST (EventRulesGolden, EachFinderIsThePythons)
+{
+	forEachCase ([] (const juce::var& c, const Bars& bars)
+	{
+		if (c["references"].isVoid())
+			return;
+		const auto reference = references (bars);
+		const auto breaks = findBreaks (bars, reference);
+		const auto returns = findReturns (bars, reference, breaks);
+		std::set<int> returnBars;
+		for (const auto& p : returns)
+			returnBars.insert (p.start);
+		const auto builds = findBuilds (bars, returnBars);
+		const auto grooves = findGrooves (bars, reference, breaks);
+		EXPECT_EQ (text (passagesOf (c["breaks"])), text (breaks));
+		EXPECT_EQ (text (passagesOf (c["solos"])), text (findSolos (bars, reference)));
+		EXPECT_EQ (text (passagesOf (c["highs"])), text (findHighs (bars, reference)));
+		EXPECT_EQ (text (passagesOf (c["hats"])), text (findHats (bars, reference)));
+		EXPECT_EQ (text (passagesOf (c["returns"])), text (returns));
+		EXPECT_EQ (text (passagesOf (c["builds"])), text (builds));
+		EXPECT_EQ (text (passagesOf (c["fills"])), text (findFills (bars)));
+		EXPECT_EQ (text (passagesOf (c["grooves"])), text (grooves));
+		EXPECT_EQ (text (passagesOf (c["dropouts"])), text (findDropouts (bars, reference, grooves)));
+		EXPECT_EQ (text (passagesOf (c["entries"])), text (findEntries (bars)));
+		ASSERT_EQ (c["stem_rise"].size(), (int) builds.size());
+		for (size_t b = 0; b < builds.size(); ++b)
+			for (int s = 0; s < Bars::stems; ++s)
+				EXPECT_EQ ("", golden::sameBits (golden::hex (c["stem_rise"][(int) b][s]), stemRise (bars, builds[b], s)));
+	});
+}
+
+TEST (EventRulesGolden, PerBarAnswersAreThePythons)
+{
+	forEachCase ([] (const juce::var& c, const Bars& bars)
+	{
+		if (c["references"].isVoid())
+			return;
+		for (int s = 0; s < Bars::stems; ++s)
+		{
+			EXPECT_EQ (c["audible"][s].toString().toStdString(), flags ([&] (int bar) { return audible (bars, s, bar); }, bars.count()));
+			EXPECT_EQ (c["sounds"][s].toString().toStdString(), flags ([&] (int bar) { return sounds (bars, s, bar); }, bars.count()));
+		}
+		EXPECT_EQ (c["highs_only"].toString().toStdString(), flags ([&] (int bar) { return highsOnly (bars, bar); }, bars.count()));
+	});
+}
+
+TEST (EventRulesGolden, PerBeatAnswersAreThePythons)
+{
+	int withBeats = 0;
+	forEachCase ([&] (const juce::var& c, const Bars& bars)
+	{
+		if (c["sounds_on_beat"].isVoid())
+			return;
+		++withBeats;
+		const auto beats = (int) bars.beatLevel[0].size();
+		for (int s = 0; s < Bars::stems; ++s)
+			EXPECT_EQ (c["sounds_on_beat"][s].toString().toStdString(), flags ([&] (int b) { return soundsOnBeat (bars, s, b); }, beats));
+		for (const auto& w : *c["audible_during"].getArray())
+			EXPECT_EQ (w[2].toString().toStdString(),
+					   flags ([&] (int s) { return audibleDuring (bars, s, (int) w[0], (int) w[1]); }, Bars::stems))
+				<< "beats " << (int) w[0] << "-" << (int) w[1];
+	});
+	EXPECT_GT (withBeats, 20);
 }
