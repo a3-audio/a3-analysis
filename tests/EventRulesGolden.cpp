@@ -123,15 +123,8 @@ TEST (EventRulesGolden, BarTotalsAreThePythons)
 
 namespace
 {
-	Kind kindNamed (const juce::String& name)
-	{
-		for (const auto kind : { Kind::brk, Kind::solo, Kind::highs, Kind::hats, Kind::build, Kind::fill, Kind::ret,
-								 Kind::groove, Kind::dropout, Kind::entry })
-			if (name == kindName (kind))
-				return kind;
-		ADD_FAILURE() << "unknown kind " << name;
-		return Kind::brk;
-	}
+	using golden::kindNamed;
+	using golden::passagesOf;
 
 	std::string text (const std::vector<Passage>& passages)
 	{
@@ -139,14 +132,6 @@ namespace
 		for (const auto& p : passages)
 			result += std::string ("(") + kindName (p.kind) + " " + std::to_string (p.start) + " " + std::to_string (p.end)
 					+ " " + std::to_string (p.stem) + ")";
-		return result;
-	}
-
-	std::vector<Passage> passagesOf (const juce::var& list)
-	{
-		std::vector<Passage> result;
-		for (const auto& p : *list.getArray())
-			result.push_back ({ kindNamed (p[0].toString()), (int) p[1], (int) p[2], p[3].isVoid() ? noStem : (int) p[3] });
 		return result;
 	}
 

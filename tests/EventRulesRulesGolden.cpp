@@ -170,3 +170,66 @@ TEST (EventRulesRulesGolden, RulesV1AreThePythons)
 	});
 	EXPECT_GT (withShots, 100);
 }
+
+TEST (EventRulesRulesGolden, TheLapTablesAreThePythons)
+{
+	const auto& tables = rulesFixture()["tables"];
+	for (const auto& row : *tables["laps"].getArray())
+	{
+		const double bpm = golden::hex (row[0]);
+		EXPECT_EQ ((int) row[1], cruiseLap (bpm)) << bpm;
+		EXPECT_EQ ((int) row[2], energeticLap (bpm)) << bpm;
+		EXPECT_EQ ((int) row[3], slowLap (bpm)) << bpm;
+		EXPECT_EQ ("", golden::sameBits (golden::hex (row[4]), lapSeconds (4, bpm))) << bpm;
+	}
+	for (const auto& row : *tables["lap_plan"].getArray())
+	{
+		std::vector<int> expected;
+		for (const auto& lap : *row[2].getArray())
+			expected.push_back ((int) lap);
+		EXPECT_EQ (expected, lapPlan (golden::hex (row[0]), (int) row[1])) << golden::hex (row[0]) << " bars, lap " << (int) row[1];
+	}
+}
+
+TEST (EventRulesRulesGolden, TheStrictSoundRuleIsThePythons)
+{
+	forEachRuleCase ([] (const RuleCase& rc)
+	{
+		for (const auto& p : *rc.c["probes"].getArray())
+		{
+			const Shot shot { (int) p[0], golden::hex (p[1]), shapeNamed (p[2].toString()), golden::hex (p[3]) };
+			const auto what = text ({ shot });
+			EXPECT_EQ ((bool) p[4], soundsThrough (rc.bars, shot)) << what;
+			const auto fitted = fitToSound (shot, rc.bars);
+			EXPECT_EQ (p[6].isVoid(), ! fitted.has_value()) << what;
+			if (fitted && ! p[6].isVoid())
+				EXPECT_EQ ("", golden::sameBits (golden::hex (p[6]), fitted->bars)) << what;
+		}
+	});
+}
+
+TEST (EventRulesRulesGolden, RulesV2AreThePythons)
+{
+	int withShots = 0;
+	forEachRuleCase ([&] (const RuleCase& rc)
+	{
+		const auto expected = shotsOf (rc.c["rules_v2"]);
+		withShots += expected.empty() ? 0 : 1;
+		EXPECT_EQ (text (expected), text (rulesV2 (rc.length, rc.bars, rc.bpm)));
+	});
+	EXPECT_GT (withShots, 60);
+}
+
+TEST (EventRulesRulesGolden, TheV2DecisionOnGivenPassagesIsThePythons)
+{
+	int withShots = 0;
+	forEachRuleCase ([&] (const RuleCase& rc)
+	{
+		if (rc.c["found"].isVoid())
+			return;
+		const auto expected = shotsOf (rc.c["from_passages"]);
+		withShots += expected.empty() ? 0 : 1;
+		EXPECT_EQ (text (expected), text (eventsFromPassages (golden::passagesOf (rc.c["found"]), rc.bars, rc.length, rc.bpm)));
+	});
+	EXPECT_GT (withShots, 40);
+}

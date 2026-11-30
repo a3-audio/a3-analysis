@@ -24,6 +24,7 @@ add_executable(a3-analysis-tests
     EventRulesGolden.cpp
     EventRulesNumeric.cpp
     EventRulesPassages.cpp
+    EventRulesRules.cpp
     EventRulesRulesGolden.cpp
     EventSaveTarget.cpp
     EventScheduler.cpp

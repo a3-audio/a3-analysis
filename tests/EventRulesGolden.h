@@ -9,9 +9,11 @@
 #include <string>
 #include <vector>
 
+#include <gtest/gtest.h>
 #include <juce_core/juce_core.h>
 
 #include "EventRules/Bars.h"
+#include "EventRules/Passages.h"
 
 // tests/golden/*.json, written by the generate_*.py beside them from StemDeck's Python. Only read
 // here: no Python at test time. Doubles are float.hex() strings, read with strtod, so the bits are
@@ -71,6 +73,26 @@ namespace golden
 				result.beatLevel[(size_t) stem] = hexes (bars["beat_level"][stem]);
 		}
 		result.flux = hexes (bars["flux"]);
+		return result;
+	}
+
+	inline eventrules::Kind kindNamed (const juce::String& name)
+	{
+		using eventrules::Kind;
+		for (const auto kind : { Kind::brk, Kind::solo, Kind::highs, Kind::hats, Kind::build, Kind::fill, Kind::ret,
+								 Kind::groove, Kind::dropout, Kind::entry })
+			if (name == eventrules::kindName (kind))
+				return kind;
+		ADD_FAILURE() << "unknown kind " << name;
+		return Kind::brk;
+	}
+
+	// [kind, start, end, stem or null]
+	inline std::vector<eventrules::Passage> passagesOf (const juce::var& list)
+	{
+		std::vector<eventrules::Passage> result;
+		for (const auto& p : *list.getArray())
+			result.push_back ({ kindNamed (p[0].toString()), (int) p[1], (int) p[2], p[3].isVoid() ? eventrules::noStem : (int) p[3] });
 		return result;
 	}
 }
