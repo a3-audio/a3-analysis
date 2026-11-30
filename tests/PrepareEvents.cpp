@@ -358,6 +358,16 @@ TEST (PrepareSet, TheShotsAreTheRulesOnTheGridAndLengthGiven)
 		EXPECT_EQ (expected, result.shots) << "rules " << (int) rules;
 		EXPECT_FALSE (expected.empty());
 		byRules[(int) rules] = result.shots;
+
+		// What the rules saw, as the explanation shows it: v2's passages, v3's with its gaps, v1 none.
+		if (rules == eventrules::RuleSet::v1)
+		{
+			EXPECT_TRUE (result.passages.empty());
+			EXPECT_TRUE (result.gaps.empty());
+			continue;
+		}
+		EXPECT_EQ (rules == eventrules::RuleSet::v2 ? eventrules::findPassages (bars) : eventrules::findAllPassages (bars), result.passages);
+		EXPECT_EQ (rules == eventrules::RuleSet::v3 ? eventrules::findGaps (bars) : std::vector<eventrules::Gap> {}, result.gaps);
 	}
 	EXPECT_NE (byRules[0], byRules[1]);
 	EXPECT_NE (byRules[1], byRules[2]);
@@ -533,6 +543,11 @@ TEST (PrepareSet, TheLengthComesFromTheAudio)
 	auto& set = lib.makeSet ("Song", true, "Artist/Album", 123.4);
 	set.lengthSeconds = 999.0;   // what a scan said once; the file is what counts
 	EXPECT_DOUBLE_EQ (123.4, prepareevents::trackSeconds (set, lib.formats));
+
+	const auto stale = lib.run ("Song");
+	const auto lengthBeats = (123.4 - firstBeat) * bpm / 60.0;
+	EXPECT_EQ (eventrules::prepareShots ("Song - 1 - drums", bpm, lengthBeats, eventrules::RuleSet::v1, nullptr, {}, digest::sha256),
+			   stale.shots);
 }
 
 // --- conversions ---------------------------------------------------------------------------------------
