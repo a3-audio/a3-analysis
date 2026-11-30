@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 Raphael Eismann
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <array>
+
+// The rules' numbers of StemDeck's prepare_events.py, one for one (the Python name in the comment).
+// Tuned on the Python's features and the DJ's edited sets: change one only together with the Python,
+// or the golden fixtures (tests/golden/rules.json) fail. The tables keyed by a kind or a shape
+// (SHORTEST_BARS, PRIORITY, ROLE_PRIORITY, CARRIED) live in Rules.cpp beside their enums.
+namespace eventrules
+{
+	constexpr int maxEvents = 512;                       // MAX_EVENTS (= stemevents::maxEvents)
+	constexpr double minGapBeats = 2.0;                  // MIN_GAP_BEATS
+	constexpr int stemCount = 4;                         // STEMS
+
+	// v1
+	constexpr int phraseBars = 16;                       // PHRASE_BARS
+	constexpr int orbitBars = 4;                         // ORBIT_BARS
+	constexpr int pingBars = 1;                          // PING_BARS
+	constexpr std::array<int, 3> movingStems { 1, 2, 3 };   // MOVING_STEMS (FLOOR_STEM is floorStem)
+	constexpr int pingBeatInBar = 2;                     // PING_BEAT_IN_BAR
+
+	// v2
+	constexpr std::array<int, 3> orbitLaps { 2, 4, 8 };  // ORBIT_LAPS
+	constexpr double lapSecondsTarget = 9.0;             // LAP_SECONDS_TARGET
+	constexpr double slowLapSeconds = 12.0;              // SLOW_LAP_SECONDS
+	constexpr int riseMaxBars = 8;                       // RISE_MAX_BARS
+	constexpr int soundToleranceBars = 1;                // SOUND_TOLERANCE_BARS
+	constexpr double soundToleranceShare = 0.1;          // SOUND_TOLERANCE_SHARE
+	constexpr int endGuardBars = 2;                      // END_GUARD_BARS
+	constexpr std::array<double, 6> barLengths { 0.25, 0.5, 1, 2, 4, 8 };   // BAR_LENGTHS
+
+	// v3
+	constexpr int soundBridgeBars = 2;                   // SOUND_BRIDGE_BARS
+	constexpr int entryLeadBeats = 4;                    // ENTRY_LEAD_BEATS
+	constexpr int musicStem = 2;                         // MUSIC (TOPS is topsStem)
+	constexpr int vocalsStem = 3;                        // VOCALS
+	constexpr int rolePhraseBars = 8;                    // ROLE_PHRASE_BARS
+	constexpr int accentBars = 1;                        // ACCENT_BARS
+	constexpr int topsTurnEveryPhrases = 4;              // TOPS_TURN_EVERY_PHRASES
+	constexpr int vocalEntryBars = 4;                    // VOCAL_ENTRY_BARS
+	constexpr int carryMinBars = vocalEntryBars;         // CARRY_MIN_BARS
+	constexpr int vocalScatEveryPhrases = 1;             // VOCAL_SCAT_EVERY_PHRASES
+	constexpr int breakScatBars = 4;                     // BREAK_SCAT_BARS
+	constexpr int breakScatEveryBars = 4;                // BREAK_SCAT_EVERY_BARS
+	constexpr std::array<int, 1> breakScatStems { 3 };   // BREAK_SCAT_STEMS
+	constexpr int pingSpacingBars = 8;                   // PING_SPACING_BARS
+	constexpr int phraseOffsetBars = 0;                  // PHRASE_OFFSET_BARS
+	constexpr int maxOrbitsAtOnce = 3;                   // MAX_ORBITS_AT_ONCE
+	constexpr double densityWindowSeconds = 30.0;        // DENSITY_WINDOW_SECONDS
+	constexpr int densityMaxPerWindow = 9;               // DENSITY_MAX_PER_WINDOW
+	constexpr int chainToleranceBeats = 1;               // CHAIN_TOLERANCE_BEATS
+	constexpr std::array<int, 2> accentStems { 1, 3 };   // ACCENT_STEMS, in this order
+	constexpr std::array<int, 2> pingStems { 3, 1 };     // PING_STEMS, in this order
+	constexpr std::array<double, 2> gapAccentLengths { 0.5, 1 };   // GAP_ACCENT_LENGTHS
+	constexpr int gapOverrunBeats = 1;                   // GAP_OVERRUN_BEATS
+	constexpr int gapVocalDelayBeats = 1;                // GAP_VOCAL_DELAY_BEATS
+	constexpr double gapVocalBars = 0.5;                 // GAP_VOCAL_BARS
+	constexpr int gapGroupEveryBars = 4;                 // GAP_GROUP_EVERY_BARS
+}

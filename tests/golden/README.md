@@ -19,7 +19,19 @@ lengths) and 40 seeded random sets of windows with random tempo and first beat. 
 every window and the resulting Bars (level, bright, flux, beat level). Four empty slots are not in it:
 the Python raises IndexError there.
 
-The C++ tests (`tests/EventRulesGolden.cpp`, `tests/EventRulesBars.cpp`) only **read** these files. No Python runs at test time. Every double is written as `float.hex()` and read with
+`rules.json` and `rules_fuzz.json` (`generate_rules.py`) are `prepare_events.py`'s rules. `rules.json`:
+the constants, the lap tables (cruise, energetic and slow lap for 30-240 BPM in quarter steps,
+`lap_plan` for 0-40 bars in quarters), the Bars and the passages of every rule test in
+`test_prepare_events.py` (some at five tempos), and `prepare_set` on 50 of them (seed names with
+UTF-8 and `|`, hand events, the 512 cap at 505, 511, 512 and 513 hand events, no grid).
+`rules_fuzz.json`: 50 seeded random tracks with random tempo, length, passages and gaps. Per case
+`RULES_V1/V2/V3`, `events_from_passages`/`events_from_roles` on the given passages (and gaps),
+`sound_stretches` per stem, and 24 random events through `sounds_through`,
+`sounds_through_bridged` and `fit_to_sound` by both rules. Tracks are stored once (`tracks`) and
+named by index, because several cases share one.
+
+The C++ tests (`tests/EventRulesGolden.cpp`, `tests/EventRulesBars.cpp`, `tests/EventRulesRulesGolden.cpp`)
+only **read** these files. No Python runs at test time. Every double is written as `float.hex()` and read with
 `std::strtod`, so the C++ gets the Python's exact bits; computed doubles are compared bit for bit.
 
 ## Regenerate
@@ -31,6 +43,8 @@ cd tests/golden
 python3 -I generate_passages.py --tools-dir <a3-stemdeck>/tools \
     --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
 python3 -I generate_bars.py --tools-dir <a3-stemdeck>/tools \
+    --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
+python3 -I generate_rules.py --tools-dir <a3-stemdeck>/tools \
     --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
 ```
 
