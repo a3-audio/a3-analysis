@@ -84,6 +84,11 @@ target_compile_options(a3-analysis-tests PRIVATE -include ${gtest_stamp_header})
 include(GoogleTest)
 gtest_discover_tests(a3-analysis-tests)
 
+# A development tool (tests/tools), never built by default and not a test: the C++ levels against the
+# Python's stored windows on real sets, then rules v3 on both. cmake --build build --target a3-analysis-compare-levels
+add_executable(a3-analysis-compare-levels EXCLUDE_FROM_ALL tools/CompareLevels.cpp)
+target_link_libraries(a3-analysis-compare-levels PRIVATE a3-analysis)
+
 # Its own runner: it replaces the global operator new to count allocations, which must not reach
 # the shared runner above.
 add_executable(a3-analysis-alloc-tests EventPublisherAllocations.cpp)
