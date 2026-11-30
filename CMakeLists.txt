@@ -133,6 +133,7 @@ add_library(a3-analysis STATIC
     src/StemDirections.cpp
     src/StemEvents.cpp
     src/StemEventsFile.cpp
+    src/StemLevels.cpp
     src/StemLevelsFile.cpp
     src/StemNames.cpp
     src/StemReader.cpp
