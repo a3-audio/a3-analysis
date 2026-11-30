@@ -42,6 +42,15 @@ so the C++ decoding is held to the whole dB and to a tolerance in dB. These need
 regenerate (the fixtures were made with ffmpeg 9.0.2); ffmpeg's resampler and filters, not the Python, make
 those numbers.
 
+`prepare.json` (`generate_prepare.py`) is `prepare_events.py` on its own files, for `stemevents::loadStrict`
+and `PrepareEvents.h`. `read_events`: 49 events files (as text) and `read_events`' verdict on each (ok,
+damaged, newer, and how many events). `library`: 34 whole runs of the tool (`prepare_events.main`, no
+ffmpeg) on one set of small WAVs in a scratch library: the set's length and grid, the stored analysis
+(whole-dB windows, run-length coded), the events file before, the options (`--rules`, `--replace`,
+`--dry-run`); and after the run the tool's line, the events file's status and events, and whether the
+analysis file is there. Hand events, a stale prepared event, a bad speed, a newer file, no grid, a track
+short of one phrase, the 512 cap with 511 hand events, and six random contents through v1, v2 and v3.
+
 The C++ tests (`tests/EventRulesGolden.cpp`, `tests/EventRulesBars.cpp`, `tests/EventRulesRulesGolden.cpp`)
 only **read** these files. No Python runs at test time. Every double is written as `float.hex()` and read with
 `std::strtod`, so the C++ gets the Python's exact bits; computed doubles are compared bit for bit.
@@ -59,6 +68,8 @@ python3 -I generate_bars.py --tools-dir <a3-stemdeck>/tools \
 python3 -I generate_rules.py --tools-dir <a3-stemdeck>/tools \
     --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
 python3 -I generate_levels.py --tools-dir <a3-stemdeck>/tools \
+    --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
+python3 -I generate_prepare.py --tools-dir <a3-stemdeck>/tools \
     --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
 ```
 

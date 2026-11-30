@@ -32,6 +32,12 @@ namespace stemevents
 	// else; save always writes it.
 	Loaded load (const juce::File&);
 
+	// As StemDeck's prepare_events.read_events judges a file, for a tool that must never rewrite what
+	// the DJ could lose by it: any event load would skip or change makes the whole file damaged (a
+	// field of the wrong JSON type, a bars value outside 0.25..8 or a speed outside 0.25..4, a doubled
+	// slot, more than 512 events), and so does a bars value of true, which the Python reads as 1.
+	Loaded loadStrict (const juce::File&);
+
 	// Atomic. An empty list deletes the file. Refuses (false) to overwrite a
 	// file of a newer version, which a later StemDeck would still understand.
 	bool save (const juce::File&, const EventList&);

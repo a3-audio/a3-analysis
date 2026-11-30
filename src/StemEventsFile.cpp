@@ -4,6 +4,7 @@
 
 #include "NiStems.h"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -159,32 +160,89 @@ namespace stemevents
 		return firstStemFile.getSiblingFile (base + ".a3events.json");
 	}
 
+	namespace
+	{
+		// The document's events, when its frame is a version-1 file; else none, with `loaded` set to what
+		// it is (none for no file, newer, or damaged).
+		std::optional<juce::var> versionOneEvents (const juce::File& file, Loaded& loaded)
+		{
+			if (! file.existsAsFile())
+				return std::nullopt;
+
+			loaded.status = Status::damaged;
+			const auto root = juce::JSON::parse (file.loadFileAsString());
+			if (! root.isObject() || ! root.hasProperty ("version") || ! root.hasProperty ("events"))
+				return std::nullopt;
+
+			if (! root["version"].isInt() && ! root["version"].isInt64())
+				return std::nullopt;
+			// Whole: cut to an int, 2^32 + 1 would read as version 1.
+			const auto version = (juce::int64) root["version"];
+			if (version > fileVersion)
+			{
+				loaded.status = Status::newer;
+				return std::nullopt;
+			}
+			if (version < 1 || ! root["events"].isArray())
+				return std::nullopt;
+			return root["events"];
+		}
+
+		bool isNumber (const juce::var& v) { return v.isInt() || v.isInt64() || v.isDouble(); }
+
+		bool isOneOf (const juce::var& v, std::initializer_list<double> values)
+		{
+			return isNumber (v) && std::find (values.begin(), values.end(), (double) v) != values.end();
+		}
+
+		// prepare_events._valid_event and _valid_speed: every field of the JSON type the Python wants.
+		bool strictlyValid (const juce::var& v)
+		{
+			if (! v.isObject() || ! hasAll (v, { "stem", "beat", "shape", "bars", "reversed", "seed", "active", "origin" }))
+				return false;
+			const auto& stem = v["stem"];
+			const auto& beat = v["beat"];
+			const bool stemOk = (stem.isInt() || stem.isInt64()) && (juce::int64) stem >= 0 && (juce::int64) stem < stemCount;
+			const bool beatOk = isNumber (beat) && std::isfinite ((double) beat);
+			const bool textsOk = v["seed"].isString() && seedFromText (v["seed"].toString())
+				&& v["shape"].isString() && shapeFromName (v["shape"].toString())
+				&& v["origin"].isString() && originFromName (v["origin"].toString());
+			const bool speedOk = ! v.hasProperty ("speed") || isOneOf (v["speed"], { 0.25, 0.5, 1.0, 2.0, 4.0 });
+			return stemOk && beatOk && textsOk && isOneOf (v["bars"], { 0.25, 0.5, 1.0, 2.0, 4.0, 8.0 })
+				&& v["reversed"].isBool() && v["active"].isBool() && speedOk;
+		}
+	}
+
 	Loaded load (const juce::File& file)
 	{
 		Loaded loaded;
-		if (! file.existsAsFile())
+		const auto events = versionOneEvents (file, loaded);
+		if (! events)
 			return loaded;
 
-		loaded.status = Status::damaged;
-		const auto root = juce::JSON::parse (file.loadFileAsString());
-		if (! root.isObject() || ! root.hasProperty ("version") || ! root.hasProperty ("events"))
-			return loaded;
-
-		if (! root["version"].isInt() && ! root["version"].isInt64())
-			return loaded;
-		// Whole: cut to an int, 2^32 + 1 would read as version 1.
-		const auto version = (juce::int64) root["version"];
-		if (version > fileVersion)
-		{
-			loaded.status = Status::newer;
-			return loaded;
-		}
-		if (version < 1 || ! root["events"].isArray())
-			return loaded;
-
-		for (const auto& item : *root["events"].getArray())
+		for (const auto& item : *events->getArray())
 			if (const auto e = eventFrom (item))
 				loaded.list.add (*e);   // a full list or a doubled slot drops that event
+		loaded.status = Status::ok;
+		return loaded;
+	}
+
+	Loaded loadStrict (const juce::File& file)
+	{
+		Loaded loaded;
+		const auto events = versionOneEvents (file, loaded);
+		if (! events)
+			return loaded;
+
+		for (const auto& item : *events->getArray())
+		{
+			const auto e = strictlyValid (item) ? eventFrom (item) : std::nullopt;
+			if (! e || loaded.list.add (*e) != EventList::Add::added)
+			{
+				loaded.list.clear();
+				return loaded;   // damaged: the tool leaves the whole file alone
+			}
+		}
 		loaded.status = Status::ok;
 		return loaded;
 	}

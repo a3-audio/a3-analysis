@@ -5,6 +5,7 @@
 #include "StemEventsFile.h"
 
 #include <array>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -370,4 +371,90 @@ TEST (StemEventsFile, AMissingSpeedIsOneAndADamagedOneReadsAsOne)
 		else
 			EXPECT_DOUBLE_EQ (e.speed, 1.0) << "stem " << e.stem << " beat " << e.beat;
 	}
+}
+
+// --- loadStrict: as StemDeck's prepare_events.read_events judges a file (tests/golden/prepare.json) ------
+
+namespace
+{
+	Status statusNamed (const juce::String& name)
+	{
+		if (name == "ok") return Status::ok;
+		if (name == "damaged") return Status::damaged;
+		if (name == "newer") return Status::newer;
+		return Status::none;
+	}
+
+	Status strictStatusOf (const juce::String& text)
+	{
+		const auto dir = freshDir ("strict");
+		const auto file = dir.getChildFile ("x.a3events.json");
+		file.replaceWithText (text);
+		const auto status = loadStrict (file).status;
+		dir.deleteRecursively();
+		return status;
+	}
+
+	juce::String oneEvent (const juce::String& stem, const juce::String& beat, const juce::String& bars = "1")
+	{
+		return R"({"stem": )" + stem + R"(, "beat": )" + beat + R"(, "shape": "scat", "bars": )" + bars
+			+ R"(, "reversed": false, "seed": "9", "active": true, "origin": "hand"})";
+	}
+
+	juce::String documentOf (const juce::StringArray& events)
+	{
+		return R"({"version": 1, "events": [)" + events.joinIntoString (", ") + "]}";
+	}
+}
+
+TEST (StemEventsFileStrict, EveryFileIsJudgedAsReadEventsJudgesIt)
+{
+	const auto root = juce::JSON::parse (juce::File (A3_ANALYSIS_GOLDEN_DIR).getChildFile ("prepare.json"));
+	const auto& cases = *root["read_events"].getArray();
+	ASSERT_EQ (49, cases.size());
+	const auto dir = freshDir ("strict-golden");
+	const auto file = dir.getChildFile ("x.a3events.json");
+	for (const auto& c : cases)
+	{
+		file.replaceWithText (c["text"].toString());
+		const auto loaded = loadStrict (file);
+		EXPECT_EQ (statusNamed (c["status"]), loaded.status) << c["name"].toString();
+		EXPECT_EQ ((int) c["count"], (int) loaded.list.events().size()) << c["name"].toString();
+	}
+	dir.deleteRecursively();
+}
+
+TEST (StemEventsFileStrict, NoFileIsNone)
+{
+	EXPECT_EQ (Status::none, loadStrict (freshDir ("strict-none").getChildFile ("x.a3events.json")).status);
+}
+
+// Where the Python would read a file and then write back what the app drops or changes, the C++ calls it
+// damaged instead: a doubled slot, more than 512 events, and bars: true (Python's 1, the app's 4).
+TEST (StemEventsFileStrict, WhatTheAppWouldDropOrChangeIsDamaged)
+{
+	EXPECT_EQ (Status::ok, strictStatusOf (documentOf ({ oneEvent ("1", "8.0"), oneEvent ("1", "10.0") })));
+	EXPECT_EQ (Status::damaged, strictStatusOf (documentOf ({ oneEvent ("1", "8.0"), oneEvent ("1", "8.0") })));
+	EXPECT_EQ (Status::damaged, strictStatusOf (documentOf ({ oneEvent ("1", "8.0", "true") })));
+
+	juce::StringArray full, over;
+	for (int i = 0; i < 512; ++i)
+		full.add (oneEvent (juce::String (i % 4), juce::String (i / 4) + ".0"));
+	over = full;
+	over.add (oneEvent ("0", "999.0"));
+	EXPECT_EQ (Status::ok, strictStatusOf (documentOf (full)));
+	EXPECT_EQ (Status::damaged, strictStatusOf (documentOf (over)));
+}
+
+TEST (StemEventsFileStrict, TheLenientLoadStillKeepsWhatItCan)
+{
+	const auto dir = freshDir ("strict-lenient");
+	const auto file = dir.getChildFile ("x.a3events.json");
+	file.replaceWithText (documentOf ({ oneEvent ("1", "8.0"), oneEvent ("2.0", "9.0"), oneEvent ("3", "9.0", "3") }));
+	EXPECT_EQ (Status::damaged, loadStrict (file).status);
+	EXPECT_TRUE (loadStrict (file).list.events().empty());
+	const auto lenient = load (file);
+	EXPECT_EQ (Status::ok, lenient.status);
+	EXPECT_EQ (3u, lenient.list.events().size());
+	dir.deleteRecursively();
 }
