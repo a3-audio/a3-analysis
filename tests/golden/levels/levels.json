@@ -1,0 +1,709 @@
+{
+ "generator_version": 1,
+ "python": "3.14.10",
+ "a3stemdeck_commit": "caf6ef431fb6587af3336f07e4f61dbb733c6756",
+ "ffmpeg": "ffmpeg version 9.0.2-4 Copyright (c) 2000-2026 the FFmpeg developers",
+ "constants": {
+  "ANALYSIS_VERSION": 1,
+  "ANALYSIS_SUFFIX": ".a3analysis.json",
+  "WINDOW_SECONDS": "0x1.999999999999ap-4",
+  "DECODE_RATE": 16000,
+  "HIGH_BAND_HZ": 4000,
+  "FLUX_FLOOR_DB": "-0x1.e000000000000p+5",
+  "STEMS": 4
+ },
+ "files": [
+  {
+   "file": "python-test.a3analysis.json",
+   "key": "k1",
+   "cpp": "python-test.cpp.json",
+   "reads": true,
+   "windows": [
+    {
+     "level": [
+      -20,
+      -21
+     ],
+     "bright": [
+      -40,
+      -41
+     ]
+    },
+    {
+     "level": [
+      -30,
+      -30
+     ],
+     "bright": [
+      -60,
+      -61
+     ]
+    },
+    {
+     "level": [],
+     "bright": []
+    },
+    {
+     "level": [
+      -10,
+      -90
+     ],
+     "bright": [
+      -30,
+      -90
+     ]
+    }
+   ]
+  },
+  {
+   "file": "all-empty.a3analysis.json",
+   "key": "0",
+   "cpp": "all-empty.cpp.json",
+   "reads": true,
+   "windows": [
+    {
+     "level": [],
+     "bright": []
+    },
+    {
+     "level": [],
+     "bright": []
+    },
+    {
+     "level": [],
+     "bright": []
+    },
+    {
+     "level": [],
+     "bright": []
+    }
+   ]
+  },
+  {
+   "file": "uneven.a3analysis.json",
+   "key": "7f3a9c01e2d4b5a6",
+   "cpp": "uneven.cpp.json",
+   "reads": true,
+   "windows": [
+    {
+     "level": [
+      -90,
+      -47,
+      -90,
+      -10,
+      -90,
+      -90,
+      -73,
+      -90,
+      -90,
+      -36,
+      -52,
+      -63,
+      -90,
+      -90,
+      -90,
+      -20,
+      -90,
+      -1,
+      -90,
+      -90,
+      -67,
+      -90,
+      -67,
+      -89,
+      -4,
+      -90,
+      -81,
+      -41,
+      -90,
+      -26,
+      -72,
+      -90,
+      -90,
+      -26,
+      -90,
+      -90,
+      -90
+     ],
+     "bright": [
+      -90,
+      -90,
+      -90,
+      -31,
+      -56,
+      -9,
+      -90,
+      -3,
+      -27,
+      -90,
+      -90,
+      -90,
+      -31,
+      -6,
+      -78,
+      -90,
+      -90,
+      -8,
+      -90,
+      -44,
+      -90,
+      -90,
+      -21,
+      -90,
+      -90,
+      -90,
+      -79,
+      -39,
+      -27,
+      -44,
+      -90,
+      -69,
+      -70,
+      -53,
+      -36,
+      -90,
+      -90
+     ]
+    },
+    {
+     "level": [],
+     "bright": []
+    },
+    {
+     "level": [
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -16,
+      -90,
+      -52,
+      -5,
+      -85
+     ],
+     "bright": [
+      -90,
+      -90,
+      -90,
+      -41,
+      -90,
+      -77,
+      -45,
+      -90,
+      -90,
+      -74,
+      -57,
+      -90
+     ]
+    },
+    {
+     "level": [
+      -21,
+      -11,
+      -90,
+      -90,
+      -83,
+      -90,
+      -90,
+      -56,
+      -90,
+      -90,
+      -90,
+      -39,
+      -32,
+      -74,
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -30,
+      -90,
+      3,
+      -61,
+      -62,
+      -39,
+      -48,
+      -14,
+      -89,
+      -53,
+      -69,
+      -7,
+      -90,
+      -84,
+      -77,
+      -90,
+      -90,
+      -90,
+      1,
+      -79,
+      -90
+     ],
+     "bright": [
+      -24,
+      -44,
+      -90,
+      -39,
+      -81,
+      -6,
+      -32,
+      -54,
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -66,
+      -51,
+      -40,
+      -90,
+      -90,
+      -26,
+      -90,
+      -27,
+      -90,
+      -90,
+      -1,
+      -80,
+      -90,
+      -54,
+      -90,
+      -90,
+      -30,
+      -90,
+      -16,
+      -90,
+      -90,
+      -90,
+      -90,
+      -90,
+      -63,
+      -12,
+      -90
+     ]
+    }
+   ]
+  },
+  {
+   "file": "wide-ints.a3analysis.json",
+   "key": "ffffffffffffffff",
+   "cpp": "wide-ints.cpp.json",
+   "reads": true,
+   "windows": [
+    {
+     "level": [
+      -2147483648,
+      2147483647,
+      0
+     ],
+     "bright": [
+      123456789,
+      -1,
+      -90
+     ]
+    },
+    {
+     "level": [],
+     "bright": []
+    },
+    {
+     "level": [],
+     "bright": []
+    },
+    {
+     "level": [
+      5
+     ],
+     "bright": [
+      -5
+     ]
+    }
+   ]
+  },
+  {
+   "file": "version-0.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "version-2.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "version-string.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "version-bool.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "version-float.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": true
+  },
+  {
+   "file": "not-json.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "a-list.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "only-version.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "level-string.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "lengths-differ.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "three-stems.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "five-stems.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "level-bool.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "level-float.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "stem-not-object.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "level-missing.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "window-0.05.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "window-string.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "window-missing.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "window-long-spelling.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": true
+  },
+  {
+   "file": "other-key.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "key-number.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  },
+  {
+   "file": "unknown-field.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": true
+  },
+  {
+   "file": "empty.a3analysis.json",
+   "key": "k1",
+   "cpp": null,
+   "reads": false
+  }
+ ],
+ "keys": [
+  {
+   "files": [
+    {
+     "name": "A - 1 - low.flac",
+     "size": 10,
+     "mtime_ns": 1700000000123456789
+    },
+    {
+     "name": "A - 2 - tops.flac",
+     "size": 0,
+     "mtime_ns": 1700000001000000000
+    },
+    {
+     "name": "A - 3 - music.flac",
+     "size": 3,
+     "mtime_ns": 1600000000999999999
+    },
+    {
+     "name": "A - 4 - vocals.flac",
+     "size": 77,
+     "mtime_ns": 5000000000
+    }
+   ],
+   "key": "73ad36602c3c03c2"
+  },
+  {
+   "files": [
+    {
+     "name": "Solo.wav",
+     "size": 1,
+     "mtime_ns": 1234567890500000000
+    },
+    null,
+    null,
+    null
+   ],
+   "key": "b35f845916ed6743"
+  },
+  {
+   "files": [
+    {
+     "name": "Ünïcödé – Ton 1.flac",
+     "size": 4,
+     "mtime_ns": 1750000000000000001
+    },
+    null,
+    {
+     "name": "Ünïcödé – Ton 3.flac",
+     "size": 2,
+     "mtime_ns": 999999999
+    },
+    null
+   ],
+   "key": "1fd06ed95c7d6f35"
+  },
+  {
+   "files": [
+    {
+     "name": "Song.stem.mp4",
+     "size": 5,
+     "mtime_ns": 1700000000000000000
+    },
+    {
+     "name": "Song.stem.mp4",
+     "size": 5,
+     "mtime_ns": 1700000000000000000
+    },
+    {
+     "name": "Song.stem.mp4",
+     "size": 5,
+     "mtime_ns": 1700000000000000000
+    },
+    {
+     "name": "Song.stem.mp4",
+     "size": 5,
+     "mtime_ns": 1700000000000000000
+    }
+   ],
+   "key": "735502fbdcc2bb94"
+  },
+  {
+   "files": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "key": "d6d69d9fce2e6834"
+  }
+ ],
+ "audio": [
+  {
+   "set": "set44",
+   "files": [
+    "set44 - 1 - floor.wav",
+    "set44 - 2 - tops.wav",
+    "set44 - 3 - tones.wav",
+    "set44 - 4 - click.wav"
+   ],
+   "cache": "set44.a3analysis.json",
+   "raw": [
+    {
+     "level": [
+      "-11.117245",
+      "-19.913439",
+      "-11.041604",
+      "-20.711281",
+      "-19.258402",
+      "-11.114133",
+      "-19.943255",
+      "-11.042742",
+      "-20.537573"
+     ],
+     "bright": [
+      "-51.697463",
+      "-51.269770",
+      "-51.835952",
+      "-51.407829",
+      "-51.650810",
+      "-51.749820",
+      "-51.972197",
+      "-51.738881",
+      "-51.656257"
+     ]
+    },
+    {
+     "level": [
+      "-26.370263",
+      "-26.938905",
+      "-25.550543",
+      "-26.839367",
+      "-40.314666",
+      "-26.072673",
+      "-26.384823",
+      "-26.381359",
+      "-52.258612"
+     ],
+     "bright": [
+      "-31.500128",
+      "-31.041939",
+      "-29.907035",
+      "-30.997315",
+      "-44.274158",
+      "-30.085116",
+      "-30.951716",
+      "-30.650266",
+      "-56.845855"
+     ]
+    },
+    {
+     "level": [
+      "-27.106739",
+      "-23.529088",
+      "-20.251532",
+      "-17.711463",
+      "-15.696315",
+      "-14.844992",
+      "-14.844992",
+      "-14.844992",
+      "-14.851032"
+     ],
+     "bright": [
+      "-27.415231",
+      "-24.508844",
+      "-21.541614",
+      "-19.129166",
+      "-17.174662",
+      "-16.338165",
+      "-16.338161",
+      "-16.338161",
+      "-16.336095"
+     ]
+    },
+    {
+     "level": [
+      "-13.467867",
+      "-13.467872",
+      "-13.467885",
+      "-70.926535",
+      "-41.991950",
+      "-60.425183",
+      "-47.433753",
+      "-64.636876",
+      "-55.056064"
+     ],
+     "bright": [
+      "-66.830968",
+      "-69.588729",
+      "-69.560298",
+      "-66.981990",
+      "-46.019102",
+      "-70.986017",
+      "-48.903458",
+      "-68.571614",
+      "-56.549439"
+     ]
+    }
+   ]
+  },
+  {
+   "set": "set48",
+   "files": [
+    "set48 - 1 - phase.wav",
+    null,
+    null,
+    null
+   ],
+   "cache": "set48.a3analysis.json",
+   "raw": [
+    {
+     "level": [
+      "-10.078876",
+      "-10.027085",
+      "-56.335263",
+      "-67.095875",
+      "-15.923376",
+      "-16.294206",
+      "-16.227396"
+     ],
+     "bright": [
+      "-20.039253",
+      "-20.274736",
+      "-50.951973",
+      "-71.844280",
+      "-26.340226",
+      "-26.295373",
+      "-26.138957"
+     ]
+    },
+    null,
+    null,
+    null
+   ]
+  }
+ ]
+}

@@ -87,8 +87,11 @@ public:
 	std::optional<sections::Features> findFeatures (const StemSet& set) const;
 	void storeFeatures (const StemSet& set, const sections::Features& features);
 
-private:
+	// The set's key: every slot's file name, size and modification time (whole seconds, in ms),
+	// hashed. StemDeck's tools key their own caches the same way (stemlevels::keyFor).
 	static juce::String keyFor (const StemSet& set);
+
+private:
 	juce::File featuresFileFor (const StemSet& set) const;
 	static CachedGrid::Entry entryOf (const juce::XmlElement& element);
 	void touch (const juce::String& key);

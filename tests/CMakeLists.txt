@@ -47,6 +47,7 @@ add_executable(a3-analysis-tests
     StemDirections.cpp
     StemEvents.cpp
     StemEventsFile.cpp
+    StemLevelsFile.cpp
     StemNames.cpp
     StemSetA3mkv.cpp
     TrackEvents.cpp

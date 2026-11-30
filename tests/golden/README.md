@@ -31,6 +31,17 @@ UTF-8 and `|`, hand events, the 512 cap at 505, 511, 512 and 513 hand events, no
 `rules.json` `_alternate_per_stem` on 60 random shot lists. Tracks are stored once (`tracks`) and
 named by index, because several cases share one.
 
+`levels/` (`generate_levels.py`) is `stem_analysis.py`'s cache file and decoding, for `StemLevelsFile.h`
+and `StemLevels.h`. `levels/files/`: cache files as `write_analysis` writes them (`*.a3analysis.json`),
+the bytes the C++ must write for the same windows (`*.cpp.json`: the Python's document plus
+`"source": "a3-analysis"`), and damaged or foreign variants; `levels.json` holds `read_analysis`'s verdict on
+each, `prepare_events.cache_key` of described files (names, sizes, sub-second times), and the constants.
+`levels/audio/`: two synthetic sets of 24-bit WAVs (44.1 kHz, four stems; 48 kHz, one stereo stem) with
+`stem_analysis.analyse`'s cache file beside them (key `golden`) and the raw dB ffmpeg printed per window,
+so the C++ decoding is held to the whole dB and to a tolerance in dB. These need the ffmpeg command line to
+regenerate (the fixtures were made with ffmpeg 9.0.2); ffmpeg's resampler and filters, not the Python, make
+those numbers.
+
 The C++ tests (`tests/EventRulesGolden.cpp`, `tests/EventRulesBars.cpp`, `tests/EventRulesRulesGolden.cpp`)
 only **read** these files. No Python runs at test time. Every double is written as `float.hex()` and read with
 `std::strtod`, so the C++ gets the Python's exact bits; computed doubles are compared bit for bit.
@@ -46,6 +57,8 @@ python3 -I generate_passages.py --tools-dir <a3-stemdeck>/tools \
 python3 -I generate_bars.py --tools-dir <a3-stemdeck>/tools \
     --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
 python3 -I generate_rules.py --tools-dir <a3-stemdeck>/tools \
+    --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
+python3 -I generate_levels.py --tools-dir <a3-stemdeck>/tools \
     --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
 ```
 
