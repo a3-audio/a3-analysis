@@ -230,7 +230,9 @@ TEST (StemLevels, WholeDbIsWhatThePythonMakesOfAstatsText)
 	EXPECT_EQ (-90, stemlevels::wholeDb (ms (-89.5)));                 // half to even
 	EXPECT_EQ (-10, stemlevels::wholeDb (ms (-9.5)));
 	EXPECT_EQ (-10, stemlevels::wholeDb (ms (-10.5)));
-	EXPECT_EQ (-12, stemlevels::wholeDb (ms (-11.5000004)));           // 6 decimals: a tie again
+	// Printed with 6 decimals these become ties, which go to the even neighbour, not the nearer one.
+	EXPECT_EQ (-12, stemlevels::wholeDb (ms (-11.4999996)));
+	EXPECT_EQ (-10, stemlevels::wholeDb (ms (-10.5000004)));
 	EXPECT_EQ (-11, stemlevels::wholeDb (ms (-11.4999)));
 	EXPECT_EQ (4, stemlevels::wholeDb (ms (3.5)));
 	EXPECT_EQ (0, stemlevels::wholeDb (ms (-0.5)));
