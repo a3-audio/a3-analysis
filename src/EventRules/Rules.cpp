@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <tuple>
 #include <utility>
 
 #include "Constants.h"
@@ -121,10 +122,52 @@ namespace eventrules
 			return silent <= (int) floorDiv (tolerance, (double) unit) && sounds (bars, stem, lastBar);
 		}
 
-		bool soundsThroughBy (SoundRule, const Bars& bars, const Shot& s)
+		bool soundsThroughBy (SoundRule rule, const Bars& bars, const Shot& s)
 		{
-			return soundsThrough (bars, s);
+			return rule == SoundRule::bridged ? soundsThroughBridged (bars, s) : soundsThrough (bars, s);
 		}
+
+		// The units in [low, high) where the stem is silent and the rest is not bridged (longer than
+		// soundBridgeBars, or not between two sounds).
+		class BridgedSilence
+		{
+		public:
+			BridgedSilence (const Bars& bars, int stem, int unit, int count, int first, int last)
+			{
+				const int bridge = (int) floorDiv ((long long) (soundBridgeBars * beatsPerBar), (long long) unit);
+				low = std::max (0, first - bridge - 1);
+				const int high = std::min (count, last + bridge + 1);
+				std::vector<bool> sounding;
+				for (int index = low; index < high; ++index)
+					sounding.push_back (soundsInUnit (bars, stem, unit, index));
+				silent.assign (sounding.size(), false);
+				size_t index = 0;
+				while (index < sounding.size())
+				{
+					if (sounding[index])
+					{
+						++index;
+						continue;
+					}
+					size_t end = index;
+					while (end < sounding.size() && ! sounding[end])
+						++end;
+					const bool soundBefore = index > 0, soundAfter = end < sounding.size();
+					if (! (soundBefore && soundAfter && (int) (end - index) <= bridge))
+						std::fill (silent.begin() + (long) index, silent.begin() + (long) end, true);
+					index = end;
+				}
+			}
+
+			bool contains (int index) const
+			{
+				return index >= low && index - low < (int) silent.size() && silent[(size_t) (index - low)];
+			}
+
+		private:
+			int low = 0;
+			std::vector<bool> silent;
+		};
 
 		std::vector<double> shorterLengths (const Shot& s)
 		{
@@ -526,5 +569,577 @@ namespace eventrules
 	std::vector<Shot> rulesV2 (double lengthBeats, const Bars& bars, double bpm)
 	{
 		return eventsFromPassages (findPassages (bars), bars, lengthBeats, bpm);
+	}
+
+	bool soundsThroughBridged (const Bars& bars, const Shot& s)
+	{
+		const auto units = soundUnits (bars);
+		const int unit = units.first, count = units.second;
+		const double start = span (s).first, end = span (s).second;
+		const auto soundsOverTo = [&] (double spanEnd)
+		{
+			const int first = (int) floorDiv (start, (double) unit);
+			const int last = (int) std::ceil (spanEnd / unit);
+			if (first < 0 || last > count || last <= first)
+				return false;
+			const BridgedSilence silence (bars, s.stem, unit, count, first, last);
+			// The silence before the stem's first sound may lead it by up to entryLeadBeats.
+			const int leadLimit = first + (int) floorDiv ((long long) entryLeadBeats, (long long) unit);
+			int lead = first;
+			while (silence.contains (lead) && lead < leadLimit)
+				++lead;
+			if (lead >= last)
+				return false;
+			for (int index = lead; index < last; ++index)
+				if (silence.contains (index))
+					return false;
+			return true;
+		};
+		if (! soundsOverTo (end))
+			return false;
+		const int trackEnd = bars.count() * beatsPerBar;
+		return start < trackEnd - endGuardBars * beatsPerBar || soundsOverTo (trackEnd);
+	}
+
+	std::vector<std::pair<int, int>> soundStretches (const Bars& bars, int stem, int minBars)
+	{
+		std::vector<std::pair<int, int>> stretches;
+		int bar = 0;
+		while (bar < bars.count())
+		{
+			if (! sounds (bars, stem, bar))
+			{
+				++bar;
+				continue;
+			}
+			const int end = soundRunEnd (bars, stem, bar, bars.count(), soundBridgeBars);
+			if (end - bar >= minBars)
+				stretches.emplace_back (bar, end);
+			bar = end;
+		}
+		return stretches;
+	}
+
+	void alternatePerStem (std::vector<Shot>& shots)
+	{
+		for (int stem = 0; stem < stemCount; ++stem)
+		{
+			const Shot* before = nullptr;
+			for (auto* s : orbitsInTimeOrder (shots, [stem] (const Shot& o) { return o.stem == stem; }))
+			{
+				const bool chained = before != nullptr && std::fabs (s->beat - span (*before).second) <= chainToleranceBeats;
+				s->reversed = chained && ! before->reversed;
+				before = s;
+			}
+		}
+	}
+
+	namespace
+	{
+		// --- v3: a role per slot ---------------------------------------------------------------------
+
+		// The reasons a v3 shot is wished for; ROLE_PRIORITY gives each its rank.
+		enum class WishKind { build, highs, hats, entry, vocalCarry, brk, turn, musicCarry, gap, phrase, present };
+
+		int rolePriority (WishKind kind)
+		{
+			switch (kind)
+			{
+				case WishKind::build: return 0;
+				case WishKind::highs:
+				case WishKind::hats: return 1;
+				case WishKind::entry:
+				case WishKind::vocalCarry: return 2;
+				case WishKind::brk: return 3;
+				case WishKind::turn: return 4;
+				case WishKind::musicCarry: return 5;   // ROLE_PRIORITY's "groove" (5) names no wish
+				case WishKind::gap: return 6;
+				case WishKind::phrase: return 7;
+				case WishKind::present: return 8;
+			}
+			return 8;
+		}
+
+		// OWNING_KINDS: a stem these lap or rise is not carried there.
+		bool owns (WishKind kind)
+		{
+			return kind == WishKind::build || kind == WishKind::highs || kind == WishKind::hats || kind == WishKind::brk;
+		}
+
+		// Of the wishes sharing a group (and a kind), only the first that fits is taken. The Python's
+		// groups are (index, "ping"), (index, "scat"), (index, "last"), (index, start bar), (index, stem)
+		// and a bare index: the named ones are negative tags here, a bar or a stem is itself.
+		struct Group
+		{
+			static constexpr int pingTag = -1, scatTag = -2, lastTag = -3, bareTag = -4;
+			bool present = false;
+			int index = 0;
+			int tag = 0;
+		};
+
+		Group group (int index, int tag) { return Group { true, index, tag }; }
+
+		struct Wish
+		{
+			int priority;
+			WishKind kind;
+			Group group;
+			Shot shot;
+		};
+
+		Wish wish (WishKind kind, Group g, const Shot& s) { return Wish { rolePriority (kind), kind, g, s }; }
+
+		struct RolePlan
+		{
+			const std::vector<Passage>& found;
+			const Bars& bars;
+			double bpm;
+			int offset;
+			std::set<double> returnOnes;   // the beats of the returns' ones
+
+			Plan v2() const { return Plan { found, bars, bpm }; }
+			bool onAReturn (double beat) const { return returnOnes.count (beat) != 0; }
+		};
+
+		// Bars in [start, end) where a phrase starts.
+		std::vector<int> phraseStarts (const RolePlan& plan, int start, int end)
+		{
+			std::vector<int> starts;
+			for (int bar = start + (int) floorMod ((long long) (plan.offset - start), (long long) rolePhraseBars); bar < end; bar += rolePhraseBars)
+				starts.push_back (bar);
+			return starts;
+		}
+
+		std::vector<Wish> wishesOf (const std::vector<Candidate>& candidates, WishKind kind)
+		{
+			std::vector<Wish> wishes;
+			for (const auto& c : candidates)
+				wishes.push_back (wish (kind, {}, c.shot));
+			return wishes;
+		}
+
+		Shot ping (int stem, int bar) { return shot (stem, bar * beatsPerBar + pingBeatInBar, Shape::ping, pingBars); }
+		Shot scat (int stem, int bar, double bars = accentBars) { return shot (stem, bar * beatsPerBar, Shape::scat, bars); }
+
+		void append (std::vector<Wish>& to, const std::vector<Wish>& from)
+		{
+			to.insert (to.end(), from.begin(), from.end());
+		}
+
+		// A turn (a dropout or a fill): a ping on beat 3 when the pings allow, and a one-bar scat.
+		std::vector<Wish> turnWishes (int index, int bar)
+		{
+			std::vector<Wish> wishes;
+			for (const int s : pingStems)
+				wishes.push_back (wish (WishKind::turn, group (index, Group::pingTag), ping (s, bar)));
+			for (const int s : accentStems)
+				wishes.push_back (wish (WishKind::turn, group (index, Group::scatTag), scat (s, bar)));
+			return wishes;
+		}
+
+		// The loudest mover laps (the music at its slow lap, any other at the cruise); the vocals, when
+		// they are not the one lapping, scatter every breakScatEveryBars and accent the break's last bar.
+		std::vector<Wish> breakWishesOf (int index, const Passage& passage, const RolePlan& plan)
+		{
+			const int end = calmEnd (passage, plan.found);
+			if (end <= passage.start)
+				return {};
+			std::vector<int> byLoudness (movingStems.begin(), movingStems.end());
+			std::vector<double> levels;
+			for (const int s : byLoudness)
+				levels.push_back (meanLevel (plan.bars, s, passage.start, end));
+			const auto levelOf = [&] (int s) { return levels[(size_t) (s - movingStems[0])]; };
+			std::stable_sort (byLoudness.begin(), byLoudness.end(), [&] (int a, int b)
+			{
+				return levelOf (a) != levelOf (b) ? levelOf (a) > levelOf (b) : a < b;
+			});
+			const int lapping = byLoudness[0];
+			const int lap = lapping == musicStem ? slowLap (plan.bpm) : cruiseLap (plan.bpm);
+			auto wishes = wishesOf (laps (lapping, passage.start, end, lap, rolePriority (WishKind::brk), index, plan.bars, soundBridgeBars),
+									WishKind::brk);
+			std::vector<int> others;
+			for (const int s : byLoudness)
+				if (s != lapping && std::find (breakScatStems.begin(), breakScatStems.end(), s) != breakScatStems.end())
+					others.push_back (s);
+			int turn = 0;
+			for (int start = passage.start; start < end; start += breakScatEveryBars, ++turn)
+			{
+				const auto length = largestLength (std::min (breakScatBars, end - start), 1);
+				if (others.empty() || ! length)
+					continue;
+				std::vector<int> inTurn (others.begin() + turn % (int) others.size(), others.end());
+				inTurn.insert (inTurn.end(), others.begin(), others.begin() + turn % (int) others.size());
+				for (const int s : inTurn)
+					wishes.push_back (wish (WishKind::brk, group (index, start), scat (s, start, *length)));
+			}
+			for (const int s : others)
+				wishes.push_back (wish (WishKind::brk, group (index, Group::lastTag), scat (s, passage.end - 1)));
+			return wishes;
+		}
+
+		// A vocal coming in for vocalEntryBars or longer is carried (carryWishes); a one-bar scat now and
+		// then while it sings on. A shorter shot: a ping on beat 3 when the pings allow, else a scat.
+		std::vector<Wish> entryWishes (int index, const Passage& passage, const RolePlan& plan)
+		{
+			if (passage.stem != vocalsStem)
+				return {};
+			const int start = passage.start;
+			if (passage.end - start < vocalEntryBars)
+				return { wish (WishKind::entry, group (index, Group::bareTag), ping (vocalsStem, start)),
+						 wish (WishKind::entry, group (index, Group::bareTag), scat (vocalsStem, start)) };
+			std::vector<Wish> wishes;
+			const auto starts = phraseStarts (plan, passage.start + vocalEntryBars, passage.end);
+			for (size_t i = 0; i < starts.size(); i += (size_t) vocalScatEveryPhrases)
+				wishes.push_back (wish (WishKind::present, {}, scat (vocalsStem, starts[i])));
+			return wishes;
+		}
+
+		// Under the groove the tops accent the last bar of every topsTurnEveryPhrases-th phrase.
+		std::vector<Wish> grooveWishes (const Passage& passage, const RolePlan& plan)
+		{
+			std::vector<Wish> wishes;
+			for (const int start : phraseStarts (plan, passage.start + 1, passage.end + 1))
+				if (floorMod (floorDiv ((long long) (start - plan.offset), (long long) rolePhraseBars), (long long) topsTurnEveryPhrases) == 0)
+					wishes.push_back (wish (WishKind::phrase, {}, scat (topsStem, start - 1)));
+			return wishes;
+		}
+
+		// Slow laps from lap to lap without a gap, the last one ending at `end` (or where the stem stops
+		// sounding); what is too short for a lap is left at the start.
+		std::vector<Wish> backAndForth (int stem, int start, int end, const RolePlan& plan, WishKind kind)
+		{
+			end = soundRunEnd (plan.bars, stem, start, end, soundBridgeBars);
+			const auto plannedLaps = lapPlan (end - start, slowLap (plan.bpm));
+			int bar = end;
+			for (const int lap : plannedLaps)
+				bar -= lap;
+			std::vector<Wish> wishes;
+			for (const int lap : plannedLaps)
+			{
+				wishes.push_back (wish (kind, {}, shot (stem, bar * beatsPerBar, Shape::orbit, lap)));
+				bar += lap;
+			}
+			return wishes;
+		}
+
+		// The floor's hats alone: as v2 when short, carried through slowly back and forth from hatsMinBars on.
+		std::vector<Wish> highsWishes (int index, const Passage& passage, const RolePlan& plan)
+		{
+			const int end = calmEnd (passage, plan.found);
+			if (end - passage.start >= hatsMinBars)
+				return backAndForth (floorStem, passage.start, end, plan, WishKind::highs);
+			return wishesOf (highsCandidates (index, passage, plan.v2(), soundBridgeBars), WishKind::highs);
+		}
+
+		// Hats alone in the tops (the floor out): the tops lap slowly back and forth.
+		std::vector<Wish> hatsWishes (const Passage& passage, const RolePlan& plan)
+		{
+			if (passage.stem < 0 || passage.stem >= stemCount)
+				return {};   // a hats passage names its stem; the Python raises without one
+			return backAndForth (passage.stem, passage.start, calmEnd (passage, plan.found), plan, WishKind::hats);
+		}
+
+		std::vector<Wish> passageWishes (int index, const Passage& passage, const RolePlan& plan)
+		{
+			switch (passage.kind)
+			{
+				case Kind::build: return wishesOf (buildCandidates (index, passage, plan.v2(), soundBridgeBars), WishKind::build);
+				case Kind::highs: return highsWishes (index, passage, plan);
+				case Kind::hats: return hatsWishes (passage, plan);
+				case Kind::brk: return breakWishesOf (index, passage, plan);
+				case Kind::entry: return entryWishes (index, passage, plan);
+				case Kind::groove: return grooveWishes (passage, plan);
+				case Kind::dropout:
+				case Kind::fill: return turnWishes (index, passage.start);
+				default: return {};
+			}
+		}
+
+		// The parts of [start, end) no span of `taken` covers.
+		std::vector<std::pair<int, int>> freeSegments (int start, int end, std::vector<std::pair<int, int>> taken)
+		{
+			std::sort (taken.begin(), taken.end());
+			std::vector<std::pair<int, int>> segments;
+			int bar = start;
+			for (const auto& [takenStart, takenEnd] : taken)
+			{
+				if (takenEnd <= bar || takenStart >= end)
+					continue;
+				if (takenStart > bar)
+					segments.emplace_back (bar, takenStart);
+				bar = std::max (bar, takenEnd);
+			}
+			if (bar < end)
+				segments.emplace_back (bar, end);
+			return segments;
+		}
+
+		std::pair<int, int> barSpan (const Shot& s)
+		{
+			const auto [start, end] = span (s);
+			return { (int) floorDiv (start, (double) beatsPerBar), (int) std::ceil (end / beatsPerBar) };
+		}
+
+		// Slow laps one after the other from startBeat to endBar, as lapPlan lays them; a lap that would
+		// end on the one of a return is halved so the next runs across it instead of starting there.
+		std::vector<Shot> chain (int stem, double startBeat, int endBar, int lap, const RolePlan& plan)
+		{
+			const auto left = [endBar] (double beat) { return (endBar * beatsPerBar - beat) / beatsPerBar; };
+			std::vector<Shot> chained;
+			double beat = startBeat;
+			auto planned = lapPlan (left (beat), lap);
+			size_t next = 0;
+			while (next < planned.size())
+			{
+				int bars = planned[next++];
+				const bool halved = plan.onAReturn (beat + bars * beatsPerBar) && bars > orbitLaps[0];
+				if (halved)
+					bars = (int) floorDiv ((long long) bars, 2LL);
+				chained.push_back (shot (stem, beat, Shape::orbit, bars));
+				beat += bars * beatsPerBar;
+				if (halved)
+				{
+					planned = lapPlan (left (beat), lap);
+					next = 0;
+				}
+			}
+			return chained;
+		}
+
+		// The stem comes in at `bar`: silent for the soundBridgeBars + 1 bars before it (or since the start).
+		bool entering (const Bars& bars, int stem, int bar)
+		{
+			if (bar <= 0)
+				return false;
+			for (int b = std::max (0, bar - soundBridgeBars - 1); b < bar; ++b)
+				if (sounds (bars, stem, b))
+					return false;
+			return true;
+		}
+
+		// The laps carrying the stem over [startBar, endBar). At an entry the chain starts entryLeadBeats
+		// ahead of the first sound (at the first beat at the earliest), unless that is the one of a
+		// return or the led first lap does not sound by the bridged rule. Never on the one of a return.
+		std::vector<Shot> carryChain (int stem, int startBar, int endBar, const RolePlan& plan, bool entry)
+		{
+			const int lap = slowLap (plan.bpm);
+			double beat = startBar * beatsPerBar;
+			if (entry && entering (plan.bars, stem, startBar))
+			{
+				const double led = std::max (0.0, beat - entryLeadBeats);
+				const auto laps = chain (stem, led, endBar, lap, plan);
+				if (! plan.onAReturn (led) && ! laps.empty() && soundsThroughBridged (plan.bars, laps[0]))
+					return laps;
+			}
+			if (plan.onAReturn (beat))
+				beat += beatsPerBar;
+			return chain (stem, beat, endBar, lap, plan);
+		}
+
+		// The vocals, then the music, lap slowly through every stretch they sound in, except where a
+		// passage (an owning kind among `wishes`) laps or rises them already.
+		std::vector<Wish> carryWishes (const RolePlan& plan, const std::vector<Wish>& wishes)
+		{
+			std::vector<Wish> result;
+			for (const auto& [stem, kind] : { std::pair { vocalsStem, WishKind::vocalCarry }, std::pair { musicStem, WishKind::musicCarry } })
+			{
+				std::vector<std::pair<int, int>> taken;
+				for (const auto& w : wishes)
+					if (owns (w.kind) && w.shot.stem == stem && (w.shot.shape == Shape::orbit || w.shot.shape == Shape::rise))
+						taken.push_back (barSpan (w.shot));
+				for (const auto& [start, end] : soundStretches (plan.bars, stem))
+					for (const auto& [segmentStart, segmentEnd] : freeSegments (start, end, taken))
+						for (const auto& lap : carryChain (stem, segmentStart, segmentEnd, plan, segmentStart == start))
+							result.push_back (wish (kind, {}, lap));
+			}
+			return result;
+		}
+
+		// The longest accent not outrunning the gap by more than gapOverrunBeats.
+		std::optional<double> gapAccentBars (const Gap& gap)
+		{
+			std::optional<double> longest;
+			for (const double bars : gapAccentLengths)
+				if (bars * beatsPerBar <= gap.end - gap.start + gapOverrunBeats)
+					longest = std::max (longest.value_or (bars), bars);
+			return longest;
+		}
+
+		// A CROSS if the pings allow, else a scat: one of the two.
+		void accentWishes (std::vector<Wish>& wishes, Group g, int stem, double beat, double bars)
+		{
+			for (const auto shape : { Shape::ping, Shape::scat })
+				wishes.push_back (wish (WishKind::gap, g, shot (stem, beat, shape, bars)));
+		}
+
+		// For each mover heard in the gap: the tops accent it from its first beat; the vocals answer
+		// gapVocalDelayBeats later. The music's carry runs on across it.
+		std::vector<Wish> gapWishes (int index, const Gap& gap, const RolePlan& plan)
+		{
+			std::vector<Wish> wishes;
+			const auto heard = [&] (int stem) { return audibleDuring (plan.bars, stem, gap.start, gap.end); };
+			if (heard (topsStem))
+				if (const auto bars = gapAccentBars (gap))
+					accentWishes (wishes, group (index, topsStem), topsStem, gap.start, *bars);
+			if (heard (vocalsStem))
+				accentWishes (wishes, group (index, vocalsStem), vocalsStem, gap.start + gapVocalDelayBeats, gapVocalBars);
+			return wishes;
+		}
+
+		// Another gap within gapGroupEveryBars already got its answer.
+		bool gapGroupTooClose (const Wish& w, const std::vector<Gap>& gaps, const std::set<int>& answered)
+		{
+			if (w.kind != WishKind::gap)
+				return false;
+			const int index = w.group.index;
+			for (const int other : answered)
+				if (other != index && std::abs (gaps[(size_t) other].start - gaps[(size_t) index].start) < gapGroupEveryBars * beatsPerBar)
+					return true;
+			return false;
+		}
+
+		// The most orbits running together anywhere in the shot's span, itself included.
+		int orbitsAtOnce (const Shot& s, const std::vector<Shot>& accepted)
+		{
+			if (s.shape != Shape::orbit)
+				return 0;
+			const auto [start, end] = span (s);
+			std::vector<std::pair<double, double>> others;
+			for (const auto& o : accepted)
+				if (o.shape == Shape::orbit && overlap (o, s))
+					others.push_back (span (o));
+			std::vector<double> points { start };
+			for (const auto& [otherStart, otherEnd] : others)
+				if (start < otherStart && otherStart < end)
+					points.push_back (otherStart);
+			int most = 0;
+			for (const double point : points)
+			{
+				int running = 0;
+				for (const auto& [otherStart, otherEnd] : others)
+					running += (otherStart <= point && point < otherEnd) ? 1 : 0;
+				most = std::max (most, running);
+			}
+			return 1 + most;
+		}
+
+		// Would one more start at `beat` put more than densityMaxPerWindow starts into a window of
+		// `window` beats?
+		bool crowded (double beat, const std::vector<Shot>& accepted, double window)
+		{
+			std::vector<double> starts { beat };
+			for (const auto& s : accepted)
+				starts.push_back (s.beat);
+			std::sort (starts.begin(), starts.end());
+			for (const double start : starts)
+			{
+				if (! (start <= beat && beat < start + window))
+					continue;
+				int inside = 0;
+				for (const double b : starts)
+					inside += (start <= b && b < start + window) ? 1 : 0;
+				if (inside > densityMaxPerWindow)
+					return true;
+			}
+			return false;
+		}
+
+		bool fitsTheRoles (const Wish& w, const std::vector<Shot>& accepted, const RolePlan& plan, double lengthBeats)
+		{
+			const auto& s = w.shot;
+			if (plan.onAReturn (s.beat) || ! stemMayMove (s, w.kind == WishKind::highs, plan.bars))
+				return false;
+			if (! fitsItsStem (s, accepted, lengthBeats))
+				return false;
+			if (orbitsAtOnce (s, accepted) > maxOrbitsAtOnce)
+				return false;
+			if (s.shape == Shape::ping)
+				for (const auto& o : accepted)
+					if (o.shape == Shape::ping && std::fabs (o.beat - s.beat) < pingSpacingBars * beatsPerBar)
+						return false;
+			return ! crowded (s.beat, accepted, densityWindowSeconds * plan.bpm / 60.0);
+		}
+
+		RolePlan rolePlan (const std::vector<Passage>& found, const Bars& bars, double bpm)
+		{
+			RolePlan plan { found, bars, bpm, phraseOffsetBars, {} };
+			for (const auto& p : found)
+				if (p.kind == Kind::ret)
+					plan.returnOnes.insert (p.start * beatsPerBar);
+			return plan;
+		}
+	}
+
+	std::vector<Shot> eventsFromRoles (const std::vector<Passage>& found, const Bars& bars, double lengthBeats, double bpm,
+									   const std::vector<Gap>& gaps)
+	{
+		const auto plan = rolePlan (found, bars, bpm);
+		std::vector<Wish> wishes;
+		for (int index = 0; index < (int) found.size(); ++index)
+			append (wishes, passageWishes (index, found[(size_t) index], plan));
+		append (wishes, carryWishes (plan, wishes));
+		for (int index = 0; index < (int) gaps.size(); ++index)
+			append (wishes, gapWishes (index, gaps[(size_t) index], plan));
+		// The stronger reason first; wishes of one priority bar by bar, in the order made.
+		std::stable_sort (wishes.begin(), wishes.end(), [] (const Wish& a, const Wish& b)
+		{
+			if (a.priority != b.priority)
+				return a.priority < b.priority;
+			return floorDiv (a.shot.beat, (double) beatsPerBar) < floorDiv (b.shot.beat, (double) beatsPerBar);
+		});
+		std::vector<Shot> accepted;
+		std::set<std::tuple<WishKind, int, int>> takenGroups;
+		std::set<int> answeredGaps;
+		for (auto w : wishes)
+		{
+			if (w.group.present && takenGroups.count ({ w.kind, w.group.index, w.group.tag }) != 0)
+				continue;
+			if (gapGroupTooClose (w, gaps, answeredGaps))
+				continue;
+			const auto fitted = fitToSound (w.shot, bars, SoundRule::bridged);
+			if (! fitted)
+				continue;
+			w.shot = *fitted;
+			if (! fitsTheRoles (w, accepted, plan, lengthBeats))
+				continue;
+			accepted.push_back (w.shot);
+			if (w.group.present)
+				takenGroups.insert ({ w.kind, w.group.index, w.group.tag });
+			if (w.kind == WishKind::gap)
+				answeredGaps.insert (w.group.index);
+		}
+		sortByBeatAndStem (accepted);
+		alternatePerStem (accepted);
+		return accepted;
+	}
+
+	std::vector<Shot> rulesV3 (double lengthBeats, const Bars& bars, double bpm)
+	{
+		return eventsFromRoles (findAllPassages (bars), bars, lengthBeats, bpm, findGaps (bars));
+	}
+
+	bool needsAnalysis (RuleSet rules)
+	{
+		return rules != RuleSet::v1;
+	}
+
+	std::vector<Shot> rulesFor (RuleSet rules, double lengthBeats, const Bars* bars, double bpm)
+	{
+		if (rules == RuleSet::v1)
+			return rulesV1 (lengthBeats);
+		if (bars == nullptr)
+			return {};
+		return rules == RuleSet::v2 ? rulesV2 (lengthBeats, *bars, bpm) : rulesV3 (lengthBeats, *bars, bpm);
+	}
+
+	namespace detail
+	{
+		std::vector<Shot> breakWishes (int index, const Passage& passage, const std::vector<Passage>& found, const Bars& bars, double bpm)
+		{
+			std::vector<Shot> shots;
+			for (const auto& w : breakWishesOf (index, passage, rolePlan (found, bars, bpm)))
+				shots.push_back (w.shot);
+			return shots;
+		}
 	}
 }

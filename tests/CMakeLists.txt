@@ -24,6 +24,7 @@ add_executable(a3-analysis-tests
     EventRulesGolden.cpp
     EventRulesNumeric.cpp
     EventRulesPassages.cpp
+    EventRulesPrepare.cpp
     EventRulesRules.cpp
     EventRulesRulesGolden.cpp
     EventSaveTarget.cpp
@@ -105,6 +106,9 @@ endif()
 
 # The event editing core (imported from A³ Tunes) is plain C++ over a3t: its own code names no JUCE
 # type, so the deck and Tunes can share it whatever their UI. a3t's own types still carry JUCE.
+# The event rules (src/EventRules) are pure C++ also of libav: the SHA-256 of their seeds is handed in.
+add_test(NAME a3-analysis-event-rules-pure
+    COMMAND sh -c "! grep -rnE 'juce|libav|av_' \"$1\"" sh ${PROJECT_SOURCE_DIR}/src/EventRules)
 add_test(NAME a3-analysis-event-core-juce-free
     COMMAND sh -c "! grep -nE 'juce::|juce_' \"$@\"" sh
             ${PROJECT_SOURCE_DIR}/src/EventDocument.h ${PROJECT_SOURCE_DIR}/src/EventDocument.cpp
@@ -118,4 +122,5 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.h ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.h ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/RuleConstants.h
-            ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.cpp)
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.h ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.cpp)

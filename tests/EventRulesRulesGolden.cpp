@@ -233,3 +233,65 @@ TEST (EventRulesRulesGolden, TheV2DecisionOnGivenPassagesIsThePythons)
 	});
 	EXPECT_GT (withShots, 40);
 }
+
+TEST (EventRulesRulesGolden, TheBridgedSoundRuleIsThePythons)
+{
+	forEachRuleCase ([] (const RuleCase& rc)
+	{
+		for (const auto& p : *rc.c["probes"].getArray())
+		{
+			const Shot shot { (int) p[0], golden::hex (p[1]), shapeNamed (p[2].toString()), golden::hex (p[3]) };
+			const auto what = text ({ shot });
+			EXPECT_EQ ((bool) p[5], soundsThroughBridged (rc.bars, shot)) << what;
+			const auto fitted = fitToSound (shot, rc.bars, SoundRule::bridged);
+			EXPECT_EQ (p[7].isVoid(), ! fitted.has_value()) << what;
+			if (fitted && ! p[7].isVoid())
+				EXPECT_EQ ("", golden::sameBits (golden::hex (p[7]), fitted->bars)) << what;
+		}
+	});
+}
+
+TEST (EventRulesRulesGolden, TheSoundStretchesAreThePythons)
+{
+	forEachRuleCase ([] (const RuleCase& rc)
+	{
+		for (int stem = 0; stem < Bars::stems; ++stem)
+		{
+			std::vector<std::pair<int, int>> expected;
+			for (const auto& s : *rc.c["stretches"][stem].getArray())
+				expected.emplace_back ((int) s[0], (int) s[1]);
+			EXPECT_EQ (expected, soundStretches (rc.bars, stem)) << "stem " << stem;
+		}
+	});
+}
+
+TEST (EventRulesRulesGolden, RulesV3AreThePythons)
+{
+	int withShots = 0;
+	forEachRuleCase ([&] (const RuleCase& rc)
+	{
+		const auto expected = shotsOf (rc.c["rules_v3"]);
+		withShots += expected.empty() ? 0 : 1;
+		EXPECT_EQ (text (expected), text (rulesV3 (rc.length, rc.bars, rc.bpm)));
+	});
+	EXPECT_GT (withShots, 150);
+}
+
+TEST (EventRulesRulesGolden, TheV3DecisionOnGivenPassagesAndGapsIsThePythons)
+{
+	int withShots = 0, withGaps = 0;
+	forEachRuleCase ([&] (const RuleCase& rc)
+	{
+		if (rc.c["found"].isVoid())
+			return;
+		std::vector<Gap> gaps;
+		for (const auto& g : *rc.c["given_gaps"].getArray())
+			gaps.push_back ({ (int) g[0], (int) g[1] });
+		const auto expected = shotsOf (rc.c["from_roles"]);
+		withShots += expected.empty() ? 0 : 1;
+		withGaps += gaps.empty() ? 0 : 1;
+		EXPECT_EQ (text (expected), text (eventsFromRoles (golden::passagesOf (rc.c["found"]), rc.bars, rc.length, rc.bpm, gaps)));
+	});
+	EXPECT_GT (withShots, 100);
+	EXPECT_GT (withGaps, 25);
+}

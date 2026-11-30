@@ -111,6 +111,7 @@ add_library(a3-analysis STATIC
     src/EventRules/BarsFromWindows.cpp
     src/EventRules/Numeric.cpp
     src/EventRules/Passages.cpp
+    src/EventRules/Prepare.cpp
     src/EventRules/Rules.cpp
     src/EventSaveTarget.cpp
     src/EventScheduler.cpp
@@ -125,6 +126,7 @@ add_library(a3-analysis STATIC
     src/PathRecorder.cpp
     src/PlaylistM3u.cpp
     src/SectionAnalysis.cpp
+    src/Sha256.cpp
     src/Sections.cpp
     src/ShotRecorder.cpp
     src/SphereRec.cpp
