@@ -16,6 +16,9 @@ endif()
 # A consumer (StemDeck, A³ Tunes) adds this directory with A3_ANALYSIS_ONLY=ON and names its own JUCE
 # module library in A3_ANALYSIS_JUCE_TARGET, so the analysis compiles against the one JUCE of the
 # program. That library must carry juce_core, juce_audio_basics, juce_audio_formats and juce_dsp.
+# DeckMotion (a deck's shot engine) includes juce_events too: a Debug build that links it needs the
+# module (its message-thread assertion), a Release build does not. It reads a3-library's
+# DeckSpatial.h (src/a3-spatial, header only: no IEM) through the laws' include directory.
 # Standalone, the library builds a JUCE library of its own for its tests.
 option(A3_ANALYSIS_ONLY "Only the library: no tests" OFF)
 # The event editor's widgets (EventPanel) are a JUCE GUI
@@ -43,6 +46,9 @@ else()
     target_link_libraries(a3-analysis-juce
         PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags)
+    # juce_events: DeckMotion asserts its producers' message thread (JUCE_ASSERT_MESSAGE_THREAD), and
+    # its tests make one. Not GUI: no X, no graphics.
+    target_link_libraries(a3-analysis-juce PRIVATE juce::juce_events)
     target_compile_definitions(a3-analysis-juce PUBLIC JUCE_STANDALONE_APPLICATION=1
         JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     if(A3_ANALYSIS_GUI)
@@ -96,6 +102,7 @@ add_library(a3-analysis STATIC
     src/A3tAdapter.cpp
     src/BarPhase.cpp
     src/CachedGrid.cpp
+    src/DeckMotion.cpp
     src/EventBank.cpp
     src/EventDocument.cpp
     src/EventMarkers.cpp

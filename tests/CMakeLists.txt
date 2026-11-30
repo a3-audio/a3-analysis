@@ -10,6 +10,7 @@ add_executable(a3-analysis-tests
     AnalysisSteps.cpp
     BarPhase.cpp
     CachedGrid.cpp
+    DeckMotion.cpp
     EventBank.cpp
     EventDocument.cpp
     EventDocumentDeckRules.cpp
