@@ -125,6 +125,7 @@ add_library(a3-analysis STATIC
     src/NiStems.cpp
     src/PathRecorder.cpp
     src/PlaylistM3u.cpp
+    src/PrepareEvents.cpp
     src/SectionAnalysis.cpp
     src/Sha256.cpp
     src/Sections.cpp

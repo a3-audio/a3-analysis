@@ -12,6 +12,7 @@
 #include "EventRules/Prepare.h"
 #include "EventRules/RuleConstants.h"
 #include "EventRulesGolden.h"
+#include "PrepareEventsFixture.h"
 #include "Sha256.h"
 
 using namespace eventrules;
@@ -93,9 +94,18 @@ TEST (TheRules, EveryOtherStemMoves)
 	EXPECT_EQ ((std::set<int> { 1, 2, 3 }), stems);
 }
 
-// The file half (a second run writes the same bytes) belongs to the preparation of a set (14.4).
+// The file half: a second run of the tool over the same set leaves the same bytes.
 TEST (TheRules, RerunIsIdentical)
 {
+	preparefixture::Library lib;
+	lib.makeSet ("Song");
+	lib.run ("Song");
+	juce::MemoryBlock first, second;
+	ASSERT_TRUE (lib.eventsFile ("Song").loadFileAsData (first));
+	lib.run ("Song");
+	ASSERT_TRUE (lib.eventsFile ("Song").loadFileAsData (second));
+	EXPECT_GT (first.getSize(), 0u);
+	EXPECT_EQ (first, second);
 	EXPECT_EQ (prepared ("Other"), prepared ("Other"));
 }
 

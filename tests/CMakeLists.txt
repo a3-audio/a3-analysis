@@ -40,6 +40,8 @@ add_executable(a3-analysis-tests
     PlaylistM3u.cpp
     PositionEvents.cpp
     PosesAgreeWithTheFormat.cpp
+    PrepareEvents.cpp
+    PrepareEventsFiles.cpp
     SectionFeatures.cpp
     Sections.cpp
     ShotRecorder.cpp
