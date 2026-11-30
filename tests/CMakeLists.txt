@@ -20,6 +20,7 @@ add_executable(a3-analysis-tests
     EventMarkerLayout.cpp
     EventMarkers.cpp
     EventPublisher.cpp
+    EventRulesBars.cpp
     EventRulesGolden.cpp
     EventRulesNumeric.cpp
     EventRulesPassages.cpp
@@ -55,7 +56,7 @@ add_executable(a3-analysis-tests
 target_include_directories(a3-analysis-tests PRIVATE
     ${A3_ANALYSIS_MKV_FORMAT_DIR}/a3t/tests   # TestAudio.h: TempDir and writeTestWav
     ${A3_ANALYSIS_MKV_FORMAT_DIR}/a3t/src)    # MkvMuxer.h for one fixture that is not five-track
-# The event rules' golden fixtures (generate_passages.py's output), read by the tests, never written.
+# The event rules' golden fixtures (the generate_*.py output), read by the tests, never written.
 target_compile_definitions(a3-analysis-tests PRIVATE A3_ANALYSIS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 target_link_libraries(a3-analysis-tests PRIVATE a3-analysis GTest::gtest GTest::gtest_main
     a3t)   # the full library: fixtures are written with it
@@ -112,4 +113,5 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/Constants.h
             ${PROJECT_SOURCE_DIR}/src/EventRules/Numeric.h ${PROJECT_SOURCE_DIR}/src/EventRules/Numeric.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Bars.h ${PROJECT_SOURCE_DIR}/src/EventRules/Bars.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.h ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.h ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.cpp)

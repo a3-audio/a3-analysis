@@ -13,20 +13,28 @@ the input bars, the references, the bar totals, `audible`/`sounds`/`highs_only` 
 numeric helpers on their own (`sum()`, `power_sum_db`, `round()`, `percentile`, `median`, `//` and
 `%` for ints and floats).
 
-The C++ tests (`tests/EventRulesGolden.cpp`) only **read** this file. No Python runs at test time. Every double is written as `float.hex()` and read with
+`bars.json` (`generate_bars.py`) is `stem_analysis.bars_from_windows` on whole-dB windows: the inputs
+of `test_stem_analysis.py`'s ToBars, edges (no bars, a pre-roll, a negative first beat, uneven stem
+lengths) and 40 seeded random sets of windows with random tempo and first beat. Per case the beat of
+every window and the resulting Bars (level, bright, flux, beat level). Four empty slots are not in it:
+the Python raises IndexError there.
+
+The C++ tests (`tests/EventRulesGolden.cpp`, `tests/EventRulesBars.cpp`) only **read** these files. No Python runs at test time. Every double is written as `float.hex()` and read with
 `std::strtod`, so the C++ gets the Python's exact bits; computed doubles are compared bit for bit.
 
 ## Regenerate
 
-Only when `passages.py` changes on purpose (a retune), and then together with the C++:
+Only when the Python (`passages.py`, `stem_analysis.py`, `prepare_events.py`) changes on purpose (a retune), and then together with the C++:
 
 ```sh
 cd tests/golden
 python3 -I generate_passages.py --tools-dir <a3-stemdeck>/tools \
+    --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
+python3 -I generate_bars.py --tools-dir <a3-stemdeck>/tools \
     --commit "$(git -C <a3-stemdeck> rev-parse HEAD)"
 ```
 
 Python 3.12 or newer (its `sum()` is the compensated one the C++ copies; the fixtures were made with
 3.14). Standard library only. The generator imports `passages` from `--tools-dir` without writing
 `__pycache__` there. It is deterministic: two runs give the same bytes (seeded `random.Random`, no
-time stamps), so a diff of `passages.json` shows exactly what a change in the Python did.
+time stamps), so a diff of a fixture shows exactly what a change in the Python did.

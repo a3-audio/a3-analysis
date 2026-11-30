@@ -108,6 +108,7 @@ add_library(a3-analysis STATIC
     src/EventMarkers.cpp
     src/EventPublisher.cpp
     src/EventRules/Bars.cpp
+    src/EventRules/BarsFromWindows.cpp
     src/EventRules/Numeric.cpp
     src/EventRules/Passages.cpp
     src/EventSaveTarget.cpp

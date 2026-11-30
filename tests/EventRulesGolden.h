@@ -13,15 +13,19 @@
 
 #include "EventRules/Bars.h"
 
-// tests/golden/passages.json, written by generate_passages.py from StemDeck's passages.py. Only read
+// tests/golden/*.json, written by the generate_*.py beside them from StemDeck's Python. Only read
 // here: no Python at test time. Doubles are float.hex() strings, read with strtod, so the bits are
 // exactly the Python's whatever juce::JSON does with decimals.
 namespace golden
 {
+	inline juce::var load (const char* fileName)
+	{
+		return juce::JSON::parse (juce::File (A3_ANALYSIS_GOLDEN_DIR).getChildFile (fileName).loadFileAsString());
+	}
+
 	inline const juce::var& fixture()
 	{
-		static const juce::var parsed = juce::JSON::parse (
-			juce::File (A3_ANALYSIS_GOLDEN_DIR).getChildFile ("passages.json").loadFileAsString());
+		static const juce::var parsed = load ("passages.json");
 		return parsed;
 	}
 
