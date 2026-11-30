@@ -5,7 +5,10 @@
 #include "EventMarkers.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -389,4 +392,204 @@ TEST (EventMarkers, TheSelectedStemsMarkersAreHighlighted)
 	ASSERT_TRUE (plain.has_value());
 	EXPECT_GT (eventmarkers::highlightOutline (window), 0.0f);
 	EXPECT_LT (eventmarkers::highlightOutline (window), plain->h * 0.25f) << "a hairline, not a frame that hides the letter";
+}
+
+// Plan 11, Task 5.3: one hit test for every kind (A³ Tunes edits them all; the deck keeps hitMarker,
+// shots only). It uses the drawn geometry: a pos marker on its lane's top edge, a width marker on
+// its bottom edge, a shot in the lane's middle; the reach is a share of the lane.
+namespace
+{
+	constexpr Kind allKinds[] = { Kind::orbitFwd, Kind::orbitRev, Kind::cross, Kind::rise, Kind::scat,
+								  Kind::posSet, Kind::posReset, Kind::widthSet, Kind::widthReset };
+
+	struct Centre { float x, y; };
+
+	Centre centreOf (const Marker& marker, double seconds, const eventmarkers::Window& w)
+	{
+		const auto rect = eventmarkers::markerRect (marker, seconds, w);
+		EXPECT_TRUE (rect.has_value());
+		return rect ? Centre { rect->x + rect->w * 0.5f, rect->y + rect->h * 0.5f } : Centre { -1.0f, -1.0f };
+	}
+
+	Marker at (Kind kind, int stem, double beat)
+	{
+		auto m = markerOf (kind, stem);
+		m.beat = beat;
+		return m;
+	}
+}
+
+TEST (EventMarkerHits, HitAnyFindsEveryKind)
+{
+	std::vector<Marker> markers;
+	std::vector<double> seconds;
+	for (const auto kind : allKinds)
+	{
+		markers.push_back (at (kind, (int) markers.size() % 4, (double) markers.size()));
+		seconds.push_back (41.0 + 2.0 * (double) markers.size());   // 80 px apart
+	}
+	const auto reach = eventmarkers::fingertipReach (window);
+	for (size_t i = 0; i < markers.size(); ++i)
+	{
+		const auto c = centreOf (markers[i], seconds[i], window);
+		EXPECT_EQ (eventmarkers::hitMarkerAny (markers, seconds, c.x, c.y, window, reach), (int) i)
+			<< eventmarkers::glyphFor (markers[i].kind);
+	}
+}
+
+TEST (EventMarkerHits, HitAnyUsesTheDrawnEdgeForPosAndWidth)
+{
+	const std::vector<double> seconds { 50.0 };   // x 400
+	const auto narrow = 0.3f;                     // 7.5 px: less than half a lane
+	const std::vector<Marker> pos { at (Kind::posSet, 1, 10.0) };
+	const std::vector<Marker> wide { at (Kind::widthReset, 1, 10.0) };
+
+	EXPECT_EQ (eventmarkers::hitMarkerAny (pos, seconds, 400.0f, lane * 1.0f, window, narrow), 0) << "pos: top edge";
+	EXPECT_EQ (eventmarkers::hitMarkerAny (pos, seconds, 400.0f, lane * 1.5f, window, narrow), -1) << "not the middle";
+	EXPECT_EQ (eventmarkers::hitMarkerAny (pos, seconds, 400.0f, lane * 2.0f, window, narrow), -1) << "not the bottom";
+	EXPECT_EQ (eventmarkers::hitMarkerAny (wide, seconds, 400.0f, lane * 2.0f, window, narrow), 0) << "width: bottom edge";
+	EXPECT_EQ (eventmarkers::hitMarkerAny (wide, seconds, 400.0f, lane * 1.5f, window, narrow), -1);
+	EXPECT_EQ (eventmarkers::hitMarkerAny (wide, seconds, 400.0f, lane * 1.0f, window, narrow), -1);
+
+	// Exactly where markerRect draws them, whatever that is.
+	const auto p = centreOf (pos[0], 50.0, window);
+	const auto w = centreOf (wide[0], 50.0, window);
+	EXPECT_EQ (eventmarkers::hitMarkerAny (pos, seconds, p.x, p.y, window, narrow), 0);
+	EXPECT_EQ (eventmarkers::hitMarkerAny (wide, seconds, w.x, w.y, window, narrow), 0);
+}
+
+// The width marker of stem k and the pos marker of stem k+1 sit on the same line; on one beat
+// they cover each other. The nearest centre decides first (as before); between centres equally
+// near, the marker whose own lane is closer to the point, then the earlier beat, then the lower
+// stem. The list's order never decides.
+TEST (EventMarkerHits, OverlapPrefersTheNearerEdgeThenEarlierBeatThenLowerStem)
+{
+	const auto reach = eventmarkers::fingertipReach (window);
+	const auto line = lane * 2.0f;   // stem 1's bottom edge, stem 2's top edge
+	const auto width1 = at (Kind::widthSet, 1, 10.0);
+	const auto pos2 = at (Kind::posSet, 2, 10.0);
+	const std::vector<double> same { 50.0, 50.0 };
+
+	for (const auto& markers : { std::vector<Marker> { width1, pos2 }, std::vector<Marker> { pos2, width1 } })
+	{
+		const auto widthIndex = markers[0].kind == Kind::widthSet ? 0 : 1;
+		const auto posIndex = 1 - widthIndex;
+		EXPECT_EQ (eventmarkers::hitMarkerAny (markers, same, 400.0f, line + 3.0f, window, reach), posIndex)
+			<< "inside stem 2's lane: its pos";
+		EXPECT_EQ (eventmarkers::hitMarkerAny (markers, same, 400.0f, line - 3.0f, window, reach), widthIndex)
+			<< "inside stem 1's lane: its width";
+		EXPECT_EQ (eventmarkers::hitMarkerAny (markers, same, 400.0f, line, window, reach), widthIndex)
+			<< "on the line: the lower stem";
+	}
+
+	// Equally near and both lanes touching the point: the earlier beat, even of the higher stem.
+	// 128 px a second, so the times are exact: x 256 and 264, the point halfway between.
+	const eventmarkers::Window exact { 0.0, 1.0 / 128.0, 1024.0f, height };
+	const auto earlyPos2 = at (Kind::posSet, 2, 4.0);
+	const auto lateWidth1 = at (Kind::widthSet, 1, 4.125);
+	const std::vector<double> times { 2.0, 2.0625 };
+	const auto exactReach = eventmarkers::fingertipReach (exact);
+	EXPECT_EQ (eventmarkers::hitMarkerAny ({ earlyPos2, lateWidth1 }, times, 260.0f, line, exact, exactReach), 0);
+	EXPECT_EQ (eventmarkers::hitMarkerAny ({ lateWidth1, earlyPos2 }, { 2.0625, 2.0 }, 260.0f, line, exact, exactReach), 1);
+
+	// A nearer centre still wins over the lane: just inside stem 2 but nearer the width's centre.
+	EXPECT_EQ (eventmarkers::hitMarkerAny ({ earlyPos2, lateWidth1 }, times, 263.0f, line + 1.0f, exact, exactReach), 1);
+}
+
+TEST (EventMarkerHits, ReachIsAShareOfTheLaneNotPixels)
+{
+	const std::vector<Marker> markers { at (Kind::cross, 1, 10.0) };
+	const std::vector<double> seconds { 50.0 };
+	const auto c = centreOf (markers[0], 50.0, window);
+	const auto offset = 0.5f * lane;
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, seconds, c.x + offset, c.y, window, 0.6f), 0);
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, seconds, c.x + offset, c.y, window, 0.4f), -1);
+
+	// Twice the size in both directions: the same answers at the scaled point.
+	const eventmarkers::Window twice { window.startSeconds, window.secondsPerPixel * 0.5, width * 2.0f, height * 2.0f };
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, seconds, (c.x + offset) * 2.0f, c.y * 2.0f, twice, 0.6f), 0);
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, seconds, (c.x + offset) * 2.0f, c.y * 2.0f, twice, 0.4f), -1);
+
+	// A wider view with the same lanes and the same scale reaches no further: no width share.
+	const eventmarkers::Window wider { window.startSeconds, window.secondsPerPixel, width * 10.0f, height };
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, seconds, c.x + offset, c.y, wider, 0.4f), -1);
+
+	// The model's fingertip as such a share: the reach the deck's taps have.
+	EXPECT_FLOAT_EQ (eventmarkers::fingertipReach (window) * lane, eventmarkers::fingertipRadius (width, height));
+	EXPECT_FLOAT_EQ (eventmarkers::fingertipReach (wider) * lane, eventmarkers::fingertipRadius (width * 10.0f, height));
+}
+
+// The deck's hit tests stay shots only, with the same answers as before.
+TEST (EventMarkerHits, ShotsOnlyHitTestUnchanged)
+{
+	const std::vector<Marker> markers { at (Kind::posSet, 1, 10.0), at (Kind::widthReset, 1, 10.0), at (Kind::rise, 1, 12.0) };
+	const std::vector<double> seconds { 50.0, 50.0, 50.25 };   // x 400, 400, 410
+	const auto reach = eventmarkers::fingertipReach (window);
+	const auto pos = centreOf (markers[0], 50.0, window);
+	const auto shotCentre = centreOf (markers[2], 50.25, window);
+
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, seconds, pos.x, pos.y, window, reach), 0);
+	EXPECT_EQ (eventmarkers::hitMarker (markers, seconds, pos.x, pos.y, window), 2) << "the shot within reach, never the pos";
+	EXPECT_EQ (eventmarkers::hitMarker (markers, seconds, shotCentre.x, shotCentre.y, window), 2);
+	EXPECT_EQ (eventmarkers::hitMarker (markers, seconds, 400.0f, lane * 3.5f, window), -1);
+
+	std::vector<stemevents::Event> events { shot (1, 12.0, motionlite::Shape::rise) };
+	EXPECT_EQ (eventmarkers::hitTest (events, { 50.25 }, shotCentre.x, shotCentre.y, window), 0);
+	EXPECT_EQ (eventmarkers::hitTest (events, { 50.25 }, 400.0f, lane * 3.5f, window), -1);
+}
+
+TEST (EventMarkerHits, NothingUnderThePointReturnsNone)
+{
+	const auto reach = eventmarkers::fingertipReach (window);
+	EXPECT_EQ (eventmarkers::hitMarkerAny ({}, {}, 400.0f, 50.0f, window, reach), -1) << "no markers";
+
+	const std::vector<Marker> markers { at (Kind::scat, 0, 10.0), at (Kind::posSet, 3, 12.0) };
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, { 50.0, 51.0 }, 700.0f, 50.0f, window, reach), -1) << "far away";
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, { 10.0, 11.0 }, 0.0f, lane * 0.5f, window, reach), -1)
+		<< "markers out of the window are not hit";
+	const auto nan = std::numeric_limits<double>::quiet_NaN();
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, { nan, nan }, 400.0f, lane * 0.5f, window, reach), -1)
+		<< "a marker without a time (the view does not show it) is not hit";
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, { 50.0 }, 440.0f, lane * 3.0f, window, reach), -1)
+		<< "a marker without a time in the list is not hit";
+	EXPECT_EQ (eventmarkers::hitMarkerAny (markers, { 50.0, 51.0 }, 400.0f, lane * 0.5f, window, 0.0f), -1)
+		<< "no reach, no hit";
+}
+
+// Both tables and the shots full (3 x 512): every marker is found at its own centre (or one drawn
+// on the same spot), and a hit stays a linear pass.
+TEST (EventMarkerHits, StressWith512x3Markers)
+{
+	stemevents::EventList shots;
+	Tables t;
+	for (int i = 0; i < stemevents::maxEvents; ++i)
+	{
+		const auto beat = (double) i;
+		ASSERT_EQ (shots.add (shot (i % 4, beat + 0.25, motionlite::Shape::scat)), stemevents::EventList::Add::added);
+		ASSERT_TRUE (t.positions->add (i % 2 == 0 ? setpos ((i + 1) % 4, beat) : resetpos ((i + 1) % 4, beat), nullptr, 0));
+		ASSERT_TRUE (t.widths->add (i % 2 == 0 ? setwidth (i % 4, beat) : resetwidth (i % 4, beat), nullptr, 0));
+	}
+	const auto markers = eventmarkers::markersFrom (shots, *t.positions, *t.widths);
+	ASSERT_EQ (markers.size(), eventmarkers::maxMarkers);
+
+	// 120 bpm from 0: half a second a beat; the whole track in an 8192 px view, 4 lanes of 100 px.
+	const eventmarkers::Window big { 0.0, 260.0 / 8192.0, 8192.0f, 400.0f };
+	std::vector<double> seconds;
+	for (const auto& m : markers)
+		seconds.push_back (eventmarkers::eventSeconds (m, 0.0, 120.0));
+	const auto reach = eventmarkers::fingertipReach (big);
+
+	const auto start = std::chrono::steady_clock::now();
+	for (size_t i = 0; i < markers.size(); ++i)
+	{
+		const auto c = centreOf (markers[i], seconds[i], big);
+		const auto hit = eventmarkers::hitMarkerAny (markers, seconds, c.x, c.y, big, reach);
+		ASSERT_GE (hit, 0) << i;
+		const auto found = centreOf (markers[(size_t) hit], seconds[(size_t) hit], big);
+		EXPECT_NEAR (found.x, c.x, 1e-3f) << i;
+		EXPECT_NEAR (found.y, c.y, 1e-3f) << i;
+	}
+	const auto ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();
+	std::printf ("[ hitMarkerAny ] %zu hits over %zu markers: %.2f ms\n", markers.size(), markers.size(), ms);
+	EXPECT_LT (ms, 500.0);
 }

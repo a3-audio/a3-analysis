@@ -264,6 +264,91 @@ namespace eventmarkers
 		return nearestShot (markers, seconds, x, y, window);
 	}
 
+	namespace
+	{
+		// Distances within this share of a lane are equal: two markers drawn on one spot may differ
+		// in the last bits of their rectangles (lane k's bottom vs lane k+1's top).
+		constexpr float tieLanes = 1.0e-3f;
+
+		struct Candidate
+		{
+			float distance;       // point to the marker's centre
+			float laneDistance;   // point to the marker's own lane, 0 inside it
+		};
+
+		float laneDistanceOf (int stem, float y, float height)
+		{
+			const auto top = laneTopOf (stem, height);
+			return std::max ({ 0.0f, top - y, y - (top + laneHeightOf (height)) });
+		}
+
+		std::optional<Candidate> candidateOf (const Marker& marker, double seconds, float x, float y, const Window& window,
+											  float reach)
+		{
+			if (! std::isfinite (seconds))
+				return std::nullopt;
+			const auto rect = markerRect (marker, seconds, window);
+			if (! rect)
+				return std::nullopt;
+			const auto distance = std::hypot (x - (rect->x + rect->w * 0.5f), y - (rect->y + rect->h * 0.5f));
+			if (distance > reach)
+				return std::nullopt;
+			return Candidate { distance, laneDistanceOf (marker.stem, y, window.height) };
+		}
+
+		// Earlier beat, then lower stem, then earlier entry.
+		bool comesFirst (const std::vector<Marker>& markers, size_t a, size_t b)
+		{
+			if (markers[a].beat != markers[b].beat)
+				return markers[a].beat < markers[b].beat;
+			if (markers[a].stem != markers[b].stem)
+				return markers[a].stem < markers[b].stem;
+			return a < b;
+		}
+	}
+
+	int hitMarkerAny (const std::vector<Marker>& markers, const std::vector<double>& seconds, float x, float y,
+					  const Window& window, float reachLanes)
+	{
+		if (reachLanes <= 0.0f)
+			return -1;
+		const auto lane = laneHeightOf (window.height);
+		const auto reach = reachLanes * lane;
+		const auto tie = tieLanes * lane;
+		const auto count = std::min (markers.size(), seconds.size());
+		const auto candidate = [&] (size_t i) { return candidateOf (markers[i], seconds[i], x, y, window, reach); };
+
+		// Three passes, so ties are settled against the best value, never in list order: the
+		// nearest centre; among those as near, the nearest lane; among those, comesFirst.
+		auto nearest = std::numeric_limits<float>::infinity();
+		for (size_t i = 0; i < count; ++i)
+			if (const auto c = candidate (i))
+				nearest = std::min (nearest, c->distance);
+		if (! std::isfinite (nearest))
+			return -1;
+
+		auto nearestLane = std::numeric_limits<float>::infinity();
+		for (size_t i = 0; i < count; ++i)
+			if (const auto c = candidate (i); c && c->distance <= nearest + tie)
+				nearestLane = std::min (nearestLane, c->laneDistance);
+
+		auto best = -1;
+		for (size_t i = 0; i < count; ++i)
+		{
+			const auto c = candidate (i);
+			if (! c || c->distance > nearest + tie || c->laneDistance > nearestLane + tie)
+				continue;
+			if (best < 0 || comesFirst (markers, i, (size_t) best))
+				best = (int) i;
+		}
+		return best;
+	}
+
+	float fingertipReach (const Window& window)
+	{
+		return fingertipRadius (window.width, window.height) / laneHeightOf (window.height);
+	}
+
 	bool staysATap (float dx, float dy, const Window& window)
 	{
 		return std::hypot (dx, dy) <= fingertipRadius (window.width, window.height);

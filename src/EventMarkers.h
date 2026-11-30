@@ -124,6 +124,21 @@ namespace eventmarkers
 	int hitMarker (const std::vector<Marker>& markers, const std::vector<double>& seconds, float x, float y,
 				   const Window&);
 
+	// The marker of ANY kind under (x, y), for an editor that edits them all (A³ Tunes; plan 11,
+	// Task 5.3); -1 if none. It uses the drawn geometry (markerRect): a shot in its lane's middle,
+	// a pos marker on its lane's top edge, a width marker on its bottom edge. `reachLanes` is how
+	// far from a marker's centre a point still hits it, as a share of the lane's height (no
+	// pixels); 0 or less hits nothing. Only markers in the window count, and a marker whose time
+	// (seconds[i]) is not finite is one the view does not show and is never hit.
+	// Overlaps: the nearest centre wins. Between centres equally near (the width marker of stem k
+	// and the pos marker of stem k+1 on one beat sit on the same spot), the marker whose own lane
+	// is nearer to the point wins, then the earlier beat, then the lower stem, then the earlier
+	// entry; so the answer never depends on the list's order.
+	int hitMarkerAny (const std::vector<Marker>& markers, const std::vector<double>& seconds, float x, float y,
+					  const Window&, float reachLanes);
+	// The model's fingertip (fingertipRadius) as a share of the lane: the reach the deck's taps have.
+	float fingertipReach (const Window&);
+
 	// The editor's selected stem (plan 11, Task 5.5): a view outlines that stem's markers of every
 	// kind, `highlightOutline` thick, so the stem being edited reads at a glance; nothing else about
 	// a marker changes. A selectedStem of -1 highlights nothing.
