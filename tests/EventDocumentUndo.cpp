@@ -145,3 +145,109 @@ TEST(EventDocumentUndo, UndoSelectsTheEventItChanged)
     ASSERT_TRUE(doc.undo());
     EXPECT_EQ(doc.selected(), 0) << "the restored event is selected";
 }
+
+// A gesture (an encoder turned, nudges in a burst) is one step without a group: a group holds the
+// publish back until it closes, and the motion must follow each detent.
+TEST(EventDocumentUndo, JoinedEditsAreOneStep)
+{
+    EventDocument doc({shot(0, 4.0)});
+    doc.joinEdits(EventDocument::newStep);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    doc.joinEdits(EventDocument::noJoin);
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 7.0);
+
+    ASSERT_TRUE(doc.undo());
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 4.0) << "the whole gesture";
+    EXPECT_FALSE(doc.canUndo());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 7.0);
+}
+
+// The gesture's caller keeps the mark between its turns and joins again with it.
+TEST(EventDocumentUndo, AJoinResumesAtItsMark)
+{
+    EventDocument doc({shot(0, 4.0)});
+    doc.joinEdits(EventDocument::newStep);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    const auto mark = doc.mark();
+    doc.joinEdits(EventDocument::noJoin);
+
+    doc.joinEdits(mark);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    doc.joinEdits(EventDocument::noJoin);
+
+    ASSERT_TRUE(doc.undo());
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 4.0);
+    EXPECT_FALSE(doc.canUndo());
+}
+
+// Anything done, undone or redone between two turns ends the gesture's step: the next turn is a new one.
+TEST(EventDocumentUndo, AnotherEditEndsTheJoin)
+{
+    EventDocument doc({shot(0, 4.0)});
+    doc.joinEdits(EventDocument::newStep);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    const auto mark = doc.mark();
+    doc.joinEdits(EventDocument::noJoin);
+    ASSERT_TRUE(doc.insertEvent(shot(1, 8.0)).ok());
+
+    doc.joinEdits(mark);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    doc.joinEdits(EventDocument::noJoin);
+
+    ASSERT_TRUE(doc.undo());
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 5.0) << "only the turn after the insert";
+    EXPECT_EQ(doc.events().size(), 2u);
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(doc.events().size(), 1u);
+    ASSERT_TRUE(doc.undo());
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 4.0);
+}
+
+TEST(EventDocumentUndo, UndoEndsTheJoin)
+{
+    EventDocument doc({shot(0, 4.0)});
+    doc.joinEdits(EventDocument::newStep);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    const auto mark = doc.mark();
+    doc.joinEdits(EventDocument::noJoin);
+    ASSERT_TRUE(doc.undo());
+
+    doc.joinEdits(mark);
+    ASSERT_TRUE(doc.nudge(0, 2.0).ok());
+    doc.joinEdits(EventDocument::noJoin);
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 6.0);
+    EXPECT_FALSE(doc.canRedo()) << "a new step, the undone one is gone";
+    ASSERT_TRUE(doc.undo());
+    EXPECT_DOUBLE_EQ(doc.events()[0].beat, 4.0);
+    EXPECT_FALSE(doc.canUndo());
+}
+
+// A joined edit is a change of the document: saved before it, it is dirty after it.
+TEST(EventDocumentUndo, AJoinedEditIsUnsaved)
+{
+    EventDocument doc({shot(0, 4.0)});
+    doc.joinEdits(EventDocument::newStep);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    doc.markSaved();
+    EXPECT_FALSE(doc.dirty());
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    doc.joinEdits(EventDocument::noJoin);
+    EXPECT_TRUE(doc.dirty());
+}
+
+// A refused edit records nothing and leaves the mark where it was.
+TEST(EventDocumentUndo, ARefusedEditKeepsTheMark)
+{
+    EventDocument doc({shot(0, 4.0), shot(0, 6.0)});
+    doc.joinEdits(EventDocument::newStep);
+    ASSERT_TRUE(doc.nudge(0, 1.0).ok());
+    const auto mark = doc.mark();
+    EXPECT_FALSE(doc.nudge(0, 1.0).ok()) << "the slot at 6 is taken";
+    EXPECT_EQ(doc.mark(), mark);
+    doc.joinEdits(EventDocument::noJoin);
+    ASSERT_TRUE(doc.undo());
+    EXPECT_FALSE(doc.canUndo());
+}

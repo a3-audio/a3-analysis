@@ -136,6 +136,14 @@ public:
 	// The editor's selection in the document (not an edit: no step, nothing saved); -1 for none.
 	void selectInDocument (int index) { doc.select (index); }
 
+	// A gesture as one undo step (StemDeck's value encoder turned, nudges in a burst): `edits` (calls
+	// of change or changeDocument) join the step the gesture's earlier edits made while nothing was
+	// done, undone or redone since (EventDocument::joinEdits); else they begin one. Every edit is
+	// published at once, as any change. `gestureMark` is 0 at a gesture's start and is set to where
+	// its edits left the document; edits that changed nothing leave it as it was. A load starts the
+	// marks afresh, so a gesture's mark must not outlive its track.
+	void joinGesture (long long& gestureMark, const std::function<void()>& edits);
+
 	// One step per accepted record, change or document change; cleared by load and unload.
 	bool undo (double nowSeconds);
 	bool redo (double nowSeconds);

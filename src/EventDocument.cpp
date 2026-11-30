@@ -185,9 +185,22 @@ void EventDocument::record(const Change& change)
         listeners.notify(Notice::edited);
         return;
     }
+    if (joinsLastStep())
+    {
+        // A new mark: the document differs from what a save at the old one wrote (dirty()).
+        auto& step = history.back();
+        step.changes.push_back(change);
+        step.stateAfter = nextState++;
+        state = joinMark = step.stateAfter;
+        groupHasStep = groupDepth > 0;
+        listeners.notify(Notice::edited);
+        return;
+    }
     history.push_back({{change}, state, nextState++});
     state = history.back().stateAfter;
     groupHasStep = groupDepth > 0;
+    if (joinMark != noJoin)
+        joinMark = state;
     if ((int)history.size() > historyCap)
         history.pop_front();
     position = history.size();
@@ -224,6 +237,19 @@ bool EventDocument::redo()
     state = step.stateAfter;
     listeners.notify(Notice::redone);
     return true;
+}
+
+void EventDocument::joinEdits(long long mark)
+{
+    joinMark = mark;
+}
+
+// The step done last, while the document still stands where the gesture's previous edit left it.
+// Marks never repeat (nextState only grows), so an undo, a redo or another edit in between can never
+// make an older step look like the gesture's.
+bool EventDocument::joinsLastStep() const
+{
+    return joinMark > 0 && position > 0 && state == joinMark && history[position - 1].stateAfter == joinMark;
 }
 
 void EventDocument::beginGroup()

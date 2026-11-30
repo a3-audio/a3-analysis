@@ -121,6 +121,17 @@ public:
     void endGroup();
     bool inGroup() const { return groupDepth > 0; }
 
+    // A gesture's edits as one step without a group (a group holds the publish back until it
+    // closes, and the motion must follow every detent of an encoder). While joining, an edit joins
+    // the last step done if the document still stands where the gesture's previous edit left it
+    // (`mark`), and the mark moves on with it; anything done, undone or redone in between ends it,
+    // and the edit begins a step of its own. newStep: the first edit begins the gesture's step, the
+    // rest join it. noJoin ends joining; a caller always ends it, so no later edit joins by accident.
+    static constexpr long long newStep = -1, noJoin = 0;
+    // Where the document stands: changes with every recorded edit, undo and redo, never repeats.
+    long long mark() const { return state; }
+    void joinEdits(long long mark);
+
     // What a listener is told, after it happened: an accepted edit (one per change, also inside a
     // group), an undo, a redo, and the close of the outermost group when it recorded a step.
     // Refusals and edits that change nothing tell nothing.
@@ -156,6 +167,7 @@ private:
     };
 
     bool validIndex(int index) const;
+    bool joinsLastStep() const;
     std::string kindProblem(a3t::EventType) const;
     static Edit refused(std::string why);
     Edit insertUnchecked(a3t::Event);
@@ -204,4 +216,5 @@ private:
     size_t position = 0; // history[0, position) is applied
     int groupDepth = 0;
     bool groupHasStep = false;
+    long long joinMark = noJoin;
 };

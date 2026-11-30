@@ -356,6 +356,16 @@ bool TrackEvents::changeDocument (const std::function<bool (EventDocument&)>& ed
 	return true;
 }
 
+void TrackEvents::joinGesture (long long& gestureMark, const std::function<void()>& edits)
+{
+	const auto before = doc.mark();
+	doc.joinEdits (gestureMark == EventDocument::noJoin ? EventDocument::newStep : gestureMark);
+	edits();
+	doc.joinEdits (EventDocument::noJoin);
+	if (doc.mark() != before)
+		gestureMark = doc.mark();
+}
+
 bool TrackEvents::undo (double nowSeconds)
 {
 	endRecGesture (nowSeconds);

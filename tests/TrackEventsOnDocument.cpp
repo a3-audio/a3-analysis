@@ -411,3 +411,40 @@ TEST_F(TrackEventsOnDocument, EditsOfShotsStillBehaveAsBefore)
     EXPECT_GT(undoChecks, 10);
     EXPECT_EQ(reference.events().size(), events.list().events().size());
 }
+
+// A gesture's edits (StemDeck's value encoder, a burst of nudges) are one undo step, through the
+// shots' list and the document alike; the motion hears every one of them at once.
+TEST_F(TrackEventsOnDocument, AGestureIsOneUndoStep)
+{
+    events.load(a3mkvWith({shot(0, 8.0), setwidth(1, 4.0, 100.0)}));
+    motion.calls.clear();
+
+    long long gesture = 0;
+    events.joinGesture(gesture, [this] { events.change([](EventList& list) { return list.nudge(0, 1.0); }, 1.0); });
+    EXPECT_NE(gesture, 0);
+    events.joinGesture(gesture, [this] { events.change([](EventList& list) { return list.nudge(0, 1.0); }, 1.1); });
+    EXPECT_EQ(motion.calls, std::vector<std::string>(2, "setEvents")) << "each nudge is heard at once";
+    EXPECT_DOUBLE_EQ(events.list().events()[0].beat, 10.0);
+    ASSERT_TRUE(events.undo(2.0));
+    EXPECT_DOUBLE_EQ(events.list().events()[0].beat, 8.0) << "both nudges, one step";
+    EXPECT_FALSE(events.canUndo());
+
+    const auto widen = [this](double to) {
+        const auto index = indexOf(a3t::EventType::setwidth);
+        auto wider = events.document().events()[(size_t)index];
+        wider.width = to;
+        return events.changeDocument([index, wider](EventDocument& doc) { return doc.replaceEvent(index, wider).ok(); }, 3.0);
+    };
+    gesture = 0;
+    for (const auto to : {110.0, 120.0, 130.0})
+        events.joinGesture(gesture, [&] { widen(to); });
+    EXPECT_EQ(motion.widths.back().width, 130.0f);
+    ASSERT_TRUE(events.undo(4.0));
+    EXPECT_DOUBLE_EQ(events.document().events()[(size_t)indexOf(a3t::EventType::setwidth)].width, 100.0);
+    EXPECT_FALSE(events.canUndo());
+
+    // A gesture that changed nothing keeps no mark: its next turn starts a step, not joins another.
+    gesture = 0;
+    events.joinGesture(gesture, [this] { events.changeDocument([](EventDocument&) { return false; }, 5.0); });
+    EXPECT_EQ(gesture, 0);
+}
