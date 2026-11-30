@@ -295,3 +295,35 @@ TEST (EventRulesRulesGolden, TheV3DecisionOnGivenPassagesAndGapsIsThePythons)
 	EXPECT_GT (withShots, 100);
 	EXPECT_GT (withGaps, 25);
 }
+
+TEST (EventRulesRulesGolden, MeanLevelsAreThePythons)
+{
+	int windows = 0;
+	forEachRuleCase ([&] (const RuleCase& rc)
+	{
+		for (const auto& m : *rc.c["mean_levels"].getArray())
+		{
+			++windows;
+			EXPECT_EQ ("", golden::sameBits (golden::hex (m[3]), detail::meanLevel (rc.bars, (int) m[0], (int) m[1], (int) m[2])))
+				<< "stem " << (int) m[0] << " bars " << (int) m[1] << "-" << (int) m[2];
+		}
+	});
+	EXPECT_GT (windows, 2000);
+}
+
+TEST (EventRulesRulesGolden, DirectionsPerStemAreThePythons)
+{
+	const auto& cases = rulesFixture()["alternations"];
+	ASSERT_GT (cases.size(), 50);
+	for (const auto& c : *cases.getArray())
+	{
+		auto shots = shotsOf (c[0]);
+		alternatePerStem (shots);
+		std::vector<bool> expected, found;
+		for (const auto& r : *c[1].getArray())
+			expected.push_back ((bool) r);
+		for (const auto& s : shots)
+			found.push_back (s.reversed);
+		EXPECT_EQ (expected, found) << text (shotsOf (c[0]));
+	}
+}

@@ -1134,6 +1134,11 @@ namespace eventrules
 
 	namespace detail
 	{
+		double meanLevel (const Bars& bars, int stem, int start, int end)
+		{
+			return eventrules::meanLevel (bars, stem, start, end);
+		}
+
 		std::vector<Shot> breakWishes (int index, const Passage& passage, const std::vector<Passage>& found, const Bars& bars, double bpm)
 		{
 			std::vector<Shot> shots;

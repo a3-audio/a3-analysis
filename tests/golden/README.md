@@ -27,7 +27,8 @@ UTF-8 and `|`, hand events, the 512 cap at 505, 511, 512 and 513 hand events, no
 `rules_fuzz.json`: 50 seeded random tracks with random tempo, length, passages and gaps. Per case
 `RULES_V1/V2/V3`, `events_from_passages`/`events_from_roles` on the given passages (and gaps),
 `sound_stretches` per stem, and 24 random events through `sounds_through`,
-`sounds_through_bridged` and `fit_to_sound` by both rules. Tracks are stored once (`tracks`) and
+`sounds_through_bridged` and `fit_to_sound` by both rules. Also `_mean_level` over 12 random windows a case, and in
+`rules.json` `_alternate_per_stem` on 60 random shot lists. Tracks are stored once (`tracks`) and
 named by index, because several cases share one.
 
 The C++ tests (`tests/EventRulesGolden.cpp`, `tests/EventRulesBars.cpp`, `tests/EventRulesRulesGolden.cpp`)

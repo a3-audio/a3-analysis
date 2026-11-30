@@ -78,5 +78,7 @@ namespace eventrules
 	{
 		// The shots one break wishes for under v3, before any is fitted or taken.
 		std::vector<Shot> breakWishes (int index, const Passage&, const std::vector<Passage>& found, const Bars&, double bpm);
+		// _mean_level: a stem's mean level over bars [start, end) by power, sliced as Python slices.
+		double meanLevel (const Bars&, int stem, int start, int end);
 	}
 }

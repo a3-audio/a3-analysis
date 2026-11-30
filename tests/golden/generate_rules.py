@@ -17,7 +17,7 @@ import random
 import sys
 from pathlib import Path
 
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
 
 FULL, QUIET, SILENT = -15.0, -28.0, -90.0
 TRACK_BARS = 48
@@ -204,6 +204,11 @@ class Generator:
             found=returned + [P("dropout", 15, 16, None), P("entry", 16, 64, 3)])
         other = per_bar((QUIET, 8)) + [QUIET + 2.0 * i for i in range(1, 7)] + per_bar((FULL, 50))
         add("v3_build", mb(full(), full(), other, full(value=QUIET)), v3, found=[P("build", 8, 14, 2)])
+        # Phrases counted from the grid's one when a passage starts off it (floor modulo of a negative).
+        add("v3_groove_from_bar_32", full_mix, v3, found=[P("groove", 32, 64, None)])
+        add("v3_groove_from_bar_13", full_mix, v3, found=[P("groove", 13, 64, None)])
+        add("v3_entry_off_the_phrase", mb(full(), full(), full(), per_bar((SILENT, 13), (FULL, 51))), v3,
+            found=[P("entry", 13, 64, 3)])
         add("v3_density", mb(full(), full(), full(), per_bar((SILENT, 4), (FULL, 60))), v3,
             found=[groove, P("entry", 4, 64, 3)] + [P("dropout", bar, bar + 1, None) for bar in range(3, 64, 4)])
 
@@ -349,7 +354,38 @@ class Generator:
             case["from_roles"] = self.events(pe.events_from_roles(found, bars, length, bpm, gaps))
         case["stretches"] = [[list(s) for s in pe.sound_stretches(bars, stem)] for stem in range(4)]
         case["probes"] = self.probes(bars, rng)
+        case["mean_levels"] = self.mean_levels(bars, rng)
         return case
+
+    def mean_levels(self, bars, rng):
+        """_mean_level (a compensated sum of powers) over random bar windows, some past either end."""
+        result = []
+        for _ in range(12):
+            start = rng.randint(-2, bars.count)
+            end = rng.randint(start - 1, bars.count + 2)
+            stem = rng.randint(0, 3)
+            result.append([stem, start, end, self.pe._mean_level(bars, stem, start, end).hex()])
+        return result
+
+    def alternations(self, count):
+        """_alternate_per_stem on random shot lists whose laps start at, near or off where the last ended."""
+        pe = self.pe
+        rng = random.Random(1407)
+        result = []
+        for _ in range(count):
+            events, ends = [], {}
+            for _ in range(rng.randint(2, 10)):
+                stem = rng.randint(0, 3)
+                beat = ends.get(stem, rng.randint(0, 8)) + rng.choice((-1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 8.0))
+                bars = rng.choice((0.5, 1, 2, 4, 8))
+                shape = rng.choice(("orbit", "orbit", "orbit", "scat", "ping"))
+                event = pe._event(stem, max(0.0, beat), shape, bars, rng.random() < 0.5)
+                ends[stem] = event["beat"] + 4 * bars
+                events.append(event)
+            before = self.events(events)
+            pe._alternate_per_stem(events)
+            result.append([before, [e["reversed"] for e in events]])
+        return result
 
     # --- prepare_set: seeds, the hand events' slots, the cap -----------------------------------
 
@@ -477,7 +513,7 @@ def main():
         if scenarios is hand:
             prepared, seeds = generator.prepared(hand + fuzz)
             sections = dict({"constants": generator.constants(), "tables": generator.tables(), "seeds": seeds,
-                             "prepared": prepared}, **sections)
+                             "alternations": generator.alternations(60), "prepared": prepared}, **sections)
         write(out, header, sections)
         print("%s: %d tracks, %d cases" % (out, len(tracks), len(cases)))
 
