@@ -91,6 +91,11 @@ gtest_discover_tests(a3-analysis-tests)
 add_executable(a3-analysis-compare-levels EXCLUDE_FROM_ALL tools/CompareLevels.cpp)
 target_link_libraries(a3-analysis-compare-levels PRIVATE a3-analysis)
 
+# Likewise: the C++ preparation of real sets beside the Python's, and two events files held against each
+# other. cmake --build build --target a3-analysis-compare-prepared
+add_executable(a3-analysis-compare-prepared EXCLUDE_FROM_ALL tools/ComparePrepared.cpp)
+target_link_libraries(a3-analysis-compare-prepared PRIVATE a3-analysis)
+
 # Its own runner: it replaces the global operator new to count allocations, which must not reach
 # the shared runner above.
 add_executable(a3-analysis-alloc-tests EventPublisherAllocations.cpp)
