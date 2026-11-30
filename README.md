@@ -9,6 +9,10 @@ Imported on 2026-11-28 from a3-stemdeck `865896c` (history stays in a3-stemdeck)
 StemDeck's and sit flat in `src/`, so `#include "Sections.h"`, `"StemSet.h"` and the rest compile
 unchanged.
 
+## Install from the A³ apt archive
+
+This repository ships no package of its own; its code is compiled into `stemdeck` and `a3tunes`. Install those from the signed A³ apt archive: see [installing A³](https://a3-audio.github.io/a3-doc/configuration/install.html).
+
 ## What is in it
 
 | Part | Files |
