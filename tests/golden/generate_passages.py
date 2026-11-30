@@ -202,6 +202,12 @@ class Generator:
         # Seven floor levels: round(0.75 * 6) = round(4.5) is 4 to even, 5 up; the two differ.
         floor7 = [-30.0, -10.0, -20.0, -60.0, -15.0, -12.0, -40.0]
         cases.append(("edge_percentile_half_index", b([floor7] + [stretch((FULL, 7))] * 3)))
+        # Two movers rising alike: the build's stem is the lower slot (the Python's key (rise, -s)).
+        drums = stretch((FULL, 4), (SILENT, 10), (FULL, 4))
+        riser = stretch((-40.0, 4)) + [-40.0 + 4.0 * i for i in range(10)] + stretch((FULL, 4))
+        cases.append(("edge_build_two_stems_alike", b([drums, stretch((-30.0, 18)), riser, riser])))
+        # No onsets at all: a bar of flux 0 is never a fill, though 0 >= 1.5 * 0.
+        cases.append(("edge_flux_all_zero", b([stretch((FULL, 16))] * 4, flux=[0.0] * 16)))
         bars = b([stretch((FULL, 4))] * 4)
         bars.beat_level = [[FULL] * 16 for _ in range(4)]
         cases.append(("edge_beats_no_gap", bars))
