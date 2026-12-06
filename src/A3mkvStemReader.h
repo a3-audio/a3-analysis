@@ -7,8 +7,8 @@
 #include <memory>
 #include <vector>
 
-// One stem of an .a3mkv set -- audio track slot + 1; track 0 is the Original
-// and is never played -- decoded by a3t's decoder (FLAC, sample-exact seeks).
+// One stem of an .a3mkv set -- audio track slot + 1; track 0 is the Original,
+// played only by a set that asks for it (StemSet::a3mkvOriginal) -- decoded by a3t's decoder (FLAC, sample-exact seeks).
 //
 // One decoder per reader and nothing shared between readers of one file. A
 // read that starts where the last one ended continues; any other start seeks.
@@ -19,6 +19,8 @@ class A3mkvStemReader : public juce::AudioFormatReader
 public:
 	// `slot` 0..3. None if the file cannot be opened or has no such track.
 	static std::unique_ptr<A3mkvStemReader> open (const juce::File& file, int slot);
+	// Any audio track, 0 (the Original) to 4. None if it cannot be opened.
+	static std::unique_ptr<A3mkvStemReader> openTrack (const juce::File& file, int audioTrack);
 
 	bool readSamples (int* const* destChannels, int numDestChannels, int startOffsetInDestBuffer,
 					  juce::int64 startSampleInFile, int numSamples) override;

@@ -8,7 +8,14 @@ std::unique_ptr<A3mkvStemReader> A3mkvStemReader::open (const juce::File& file, 
 {
 	if (slot < 0 || slot >= 4)
 		return nullptr;
-	auto decoder = a3t::TrackDecoder::open (file, slot + 1);
+	return openTrack (file, slot + 1);
+}
+
+std::unique_ptr<A3mkvStemReader> A3mkvStemReader::openTrack (const juce::File& file, int audioTrack)
+{
+	if (audioTrack < 0 || audioTrack > 4)
+		return nullptr;
+	auto decoder = a3t::TrackDecoder::open (file, audioTrack);
 	if (decoder == nullptr || decoder->sampleRate() <= 0 || decoder->channels() <= 0)
 		return nullptr;
 

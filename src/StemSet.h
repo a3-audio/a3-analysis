@@ -30,6 +30,9 @@ struct StemSet
 	// An .a3mkv track (A3mkvInfo.h): every slot is the same file, slot n its
 	// audio track n + 1 (the original is track 0); named by its a3t.json title.
 	bool a3mkv = false;
+	// An .a3mkv played as its Original (A3 Tunes' Original mode): slot 0 reads
+	// audio track 0, every other slot is silent, whatever files it names.
+	bool a3mkvOriginal = false;
 
 	// Inline: the test targets that build the deck views do not link StemSet.cpp.
 	bool hasStem (int slot) const { return files[(size_t) slot].getFullPathName().isNotEmpty(); }

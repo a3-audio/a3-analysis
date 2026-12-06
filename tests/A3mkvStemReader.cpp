@@ -241,3 +241,47 @@ TEST_F (A3mkvStemReaderTest, ReadsFullyInsideTheAudioStayTrueAndExactToTheRealEn
 	EXPECT_EQ (buffer.getSample (0, 99), direct (1, real - 100, 100)[0][99]);
 	EXPECT_EQ (readAll (*reader, 0, 4000), direct (1, 0, 4000));
 }
+
+// An .a3mkv's Original (audio track 0) can be opened, and a set can say it
+// plays the Original: A3 Tunes' Original mode on a deck (S3).
+TEST_F (A3mkvStemReaderTest, OpenTrackZeroIsTheOriginal)
+{
+	auto original = A3mkvStemReader::openTrack (file, 0);
+	ASSERT_NE (original, nullptr);
+	EXPECT_NEAR (frequencyOf (readAll (*original, 1000, 20000)[0]), 440.0, 6.0);
+	EXPECT_EQ (readAll (*original, 0, 3000), direct (0, 0, 3000));
+	auto stem = A3mkvStemReader::openTrack (file, 4);
+	ASSERT_NE (stem, nullptr);
+	EXPECT_EQ (readAll (*stem, 0, 3000), direct (4, 0, 3000)) << "track 4 is the last stem";
+	EXPECT_EQ (A3mkvStemReader::openTrack (file, 5), nullptr);
+	EXPECT_EQ (A3mkvStemReader::openTrack (file, -1), nullptr);
+}
+
+TEST_F (A3mkvStemReaderTest, AnOriginalSetReadsTrackZeroInSlotZero)
+{
+	StemSet set;
+	set.a3mkv = true;
+	set.a3mkvOriginal = true;
+	set.files[0] = file;
+	juce::AudioFormatManager formats;
+	formats.registerBasicFormats();
+	std::unique_ptr<juce::AudioFormatReader> reader (createStemReader (set, 0, formats));
+	ASSERT_NE (reader, nullptr);
+	EXPECT_EQ (readAll (*reader, 0, 3000), direct (0, 0, 3000)) << "the Original, not stem 1";
+}
+
+TEST_F (A3mkvStemReaderTest, AnOriginalSetHasNothingElse)
+{
+	StemSet set;
+	set.a3mkv = true;
+	set.a3mkvOriginal = true;
+	set.files[0] = file;
+	EXPECT_EQ (set.numLoaded(), 1);
+	juce::AudioFormatManager formats;
+	formats.registerBasicFormats();
+	for (int slot = 1; slot < StemSet::numStems; ++slot)
+		EXPECT_EQ (std::unique_ptr<juce::AudioFormatReader> (createStemReader (set, slot, formats)), nullptr) << "slot " << slot;
+	set.files.fill (file);   // even a set that names the file in every slot plays only the Original
+	for (int slot = 1; slot < StemSet::numStems; ++slot)
+		EXPECT_EQ (std::unique_ptr<juce::AudioFormatReader> (createStemReader (set, slot, formats)), nullptr) << "slot " << slot;
+}
