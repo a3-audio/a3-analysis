@@ -8,8 +8,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <functional>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -756,9 +758,11 @@ TEST(EventPanel, StemButtonsAreFingertipsAtDeckSize)
     EventPanel panel(style);
     EventDocument doc({shot(0, 4.0)});
     panel.setDocument(&doc, true);
-    for (const auto& [width, height] : std::vector<std::pair<int, int>>{{480, 300}, {900, 400}})
+    // Narrow sizes only: tiled (A³ Tunes), the lanes of the host's strip choose the stem instead.
+    for (const auto& [width, height] : std::vector<std::pair<int, int>>{{480, 300}, {700, 400}})
     {
         panel.setBounds(0, 0, width, height);
+        ASSERT_FALSE(panel.tiled()) << width << "x" << height;
         for (int s = 0; s < a3t::numStems; ++s)
         {
             const auto& key = panel.stemKey(s);
@@ -778,4 +782,297 @@ TEST(EventPanel, StemButtonsAreFingertipsAtDeckSize)
                   << key.getHeight() << " px; 63 px tall needs a panel about "
                   << juce::roundToInt(63.0f * (float)height / (float)key.getHeight()) << " px tall\n";
     }
+}
+
+// The mockup of 2026-12-06 (tunes-play-edit3d): on a wide screen the panel groups its controls into
+// tiles with a caption each, and the tiles follow the selected event's type. Narrow (the deck's
+// popup), the rows above stay. Only the layout changes: every control is the same one.
+namespace
+{
+// A³ Tunes' panel on a 1440 x 900 window, under the strip and the sphere.
+constexpr int tunesWidth = 1416, tunesHeight = 340;
+
+void showState(EventPanel& panel, EventDocument& doc, int selected)
+{
+    doc.select(selected);
+    panel.refresh();
+}
+
+juce::Button* buttonWithText(juce::Component& root, const juce::String& text)
+{
+    return findChild<juce::Button>(root, [&text](juce::Button& b) { return b.getButtonText() == text; });
+}
+
+// Every control a hand can reach, by what it is: visible, with bounds, and pressed or typed into.
+std::vector<const juce::Component*> reachable(juce::Component& component)
+{
+    std::vector<const juce::Component*> found;
+    for (auto* child : component.getChildren())
+    {
+        if (!child->isVisible() || child->getBounds().isEmpty())
+            continue;
+        const auto* label = dynamic_cast<juce::Label*>(child);
+        const auto pressed = dynamic_cast<juce::Button*>(child) != nullptr || dynamic_cast<juce::ComboBox*>(child) != nullptr
+                             || dynamic_cast<juce::Slider*>(child) != nullptr
+                             || (label != nullptr && label->isEditableOnSingleClick());
+        if (pressed)
+            found.push_back(child);
+        else
+            for (const auto* inner : reachable(*child))
+                found.push_back(inner);
+    }
+    return found;
+}
+
+struct TileDocument
+{
+    TileDocument()
+    {
+        auto pos = setpos(1, 8.0, -42.0, 18.0);
+        pos.path = {{1.0, -30.0, 18.0}, {2.0, -10.0, 20.0}};
+        doc = std::make_unique<EventDocument>(std::vector<a3t::Event>{shot(0, 4.0), pos, setwidthEvent(3, 12.0)});
+    }
+    std::unique_ptr<EventDocument> doc;
+};
+} // namespace
+
+TEST(EventPanelTiles, ATunesSizedPanelGroupsAShotIntoTheMockupsTiles)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    panel.setPlayheadBeat(4.0);
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+    showState(panel, *tiles.doc, 0);
+    ASSERT_TRUE(panel.tiled());
+    EXPECT_EQ(panel.tileTitles(),
+              juce::StringArray({"SELECTED", "TIME", "SHAPE", "LENGTH AND TEMPO", "DIRECTION AND SEED",
+                                 "ADD AT PLAYHEAD", "RECORD", "EDIT"}));
+
+    // Each key sits in its tile.
+    const std::vector<std::pair<juce::String, juce::StringArray>> members{
+        {"TIME", {"-1 BAR", "-1", "+1", "+1 BAR"}},
+        {"SHAPE", {"ORBIT", "CROSS", "RISE", "SCAT"}},
+        {"LENGTH AND TEMPO", {"SHORTER", "LONGER", "SLOWER", "FASTER"}},
+        {"DIRECTION AND SEED", {"FORWARD", "REVERSE", "NEW SEED"}},
+        {"ADD AT PLAYHEAD", {"+ SHOT", "+ POS SET", "+ POS RESET", "+ WIDTH SET", "+ WIDTH RESET"}},
+        {"EDIT", {"UNDO", "REDO", "DELETE"}},
+        {"SELECTED", {"ACTIVE"}},
+    };
+    for (const auto& [title, texts] : members)
+    {
+        const auto tile = panel.tileBounds(title);
+        ASSERT_FALSE(tile.isEmpty()) << title;
+        for (const auto& text : texts)
+        {
+            auto* button = buttonWithText(panel, text);
+            ASSERT_NE(button, nullptr) << text;
+            EXPECT_TRUE(button->isVisible()) << text;
+            EXPECT_TRUE(tile.contains(boundsIn(panel, *button))) << text << " in " << title;
+        }
+    }
+    EXPECT_TRUE(panel.tileBounds("RECORD").contains(panel.recArea()));
+    const auto shown = reachable(panel);
+    for (int s = 0; s < a3t::numStems; ++s)
+        EXPECT_EQ(std::count(shown.begin(), shown.end(), &panel.stemKey(s)), 0)
+            << s << ": tiled, the strip's lanes choose the stem";
+    const auto& stemName = labelWithText(panel, "Stem 1");
+    EXPECT_TRUE(stemName.isVisible());
+    EXPECT_TRUE(panel.tileBounds("SELECTED").contains(boundsIn(panel, stemName))) << "SELECTED names the stem";
+
+    // The mockup's order: SELECTED, TIME and SHAPE in one row; then the others under them.
+    EXPECT_EQ(panel.tileBounds("TIME").getY(), panel.tileBounds("SELECTED").getY());
+    EXPECT_EQ(panel.tileBounds("SHAPE").getY(), panel.tileBounds("SELECTED").getY());
+    EXPECT_LT(panel.tileBounds("SELECTED").getRight(), panel.tileBounds("TIME").getX());
+    EXPECT_LT(panel.tileBounds("TIME").getRight(), panel.tileBounds("SHAPE").getX());
+    EXPECT_GE(panel.tileBounds("LENGTH AND TEMPO").getY(), panel.tileBounds("SELECTED").getBottom());
+    EXPECT_EQ(panel.tileBounds("ADD AT PLAYHEAD").getY(), panel.tileBounds("LENGTH AND TEMPO").getY());
+    EXPECT_GE(panel.tileBounds("RECORD").getY(), panel.tileBounds("ADD AT PLAYHEAD").getBottom());
+    EXPECT_EQ(panel.tileBounds("EDIT").getY(), panel.tileBounds("RECORD").getY());
+}
+
+TEST(EventPanelTiles, TheTilesFollowTheEventType)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+
+    showState(panel, *tiles.doc, 1);
+    EXPECT_EQ(panel.tileTitles(),
+              juce::StringArray({"SELECTED", "TIME", "POSITION", "PATH", "ADD AT PLAYHEAD", "RECORD", "EDIT"}));
+    EXPECT_TRUE(panel.tileBounds("PATH").contains(boundsIn(panel, *buttonWithText(panel, "DELETE PATH"))));
+
+    showState(panel, *tiles.doc, 2);
+    EXPECT_EQ(panel.tileTitles(),
+              juce::StringArray({"SELECTED", "TIME", "WIDTH", "PATH", "ADD AT PLAYHEAD", "RECORD", "EDIT"}));
+
+    showState(panel, *tiles.doc, -1);
+    EXPECT_EQ(panel.tileTitles(), juce::StringArray({"SELECTED", "ADD AT PLAYHEAD", "RECORD", "EDIT"}))
+        << "without a selection: where to add (the stem), the add keys, REC and undo";
+}
+
+TEST(EventPanelTiles, ANarrowPanelKeepsItsRows)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    showState(panel, *tiles.doc, 0);
+    panel.setBounds(0, 0, 480, 300);
+    EXPECT_FALSE(panel.tiled());
+    EXPECT_TRUE(panel.tileTitles().isEmpty());
+    EXPECT_NE(buttonWithText(panel, "Shorter"), nullptr) << "the rows keep their faces";
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+    EXPECT_TRUE(panel.tiled());
+    EXPECT_EQ(buttonWithText(panel, "Shorter"), nullptr);
+    panel.setBounds(0, 0, 480, 300);
+    EXPECT_NE(buttonWithText(panel, "Shorter"), nullptr) << "and get them back";
+}
+
+TEST(EventPanelTiles, EveryControlStaysReachable)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    panel.setPlayheadBeat(4.0);
+    for (int selected = -1; selected < 3; ++selected)
+    {
+        showState(panel, *tiles.doc, selected);
+        panel.setBounds(0, 0, 480, 300);
+        const auto rows = reachable(panel);
+        panel.setBounds(0, 0, tunesWidth, tunesHeight);
+        const auto tiled = reachable(panel);
+        // The stem keys are the one difference: tiled, the host's strip lanes choose the stem.
+        std::set<const juce::Component*> rowsWithoutStemKeys(rows.begin(), rows.end());
+        for (int s = 0; s < a3t::numStems; ++s)
+            rowsWithoutStemKeys.erase(&panel.stemKey(s));
+        EXPECT_EQ(rowsWithoutStemKeys, std::set<const juce::Component*>(tiled.begin(), tiled.end()))
+            << "event " << selected << ": the tiles hold the same controls as the rows, less the stem keys";
+    }
+}
+
+TEST(EventPanelTiles, FitsAtTunesSizesInEveryState)
+{
+    const EditorStyle style;
+    for (const auto& [width, height] : std::vector<std::pair<int, int>>{{tunesWidth, tunesHeight}, {876, 240}})
+    {
+        EventPanel panel(style);
+        TileDocument tiles;
+        panel.setDocument(tiles.doc.get(), true);
+        panel.setPlayheadBeat(4.0);
+        for (int selected = -1; selected < 3; ++selected)
+        {
+            showState(panel, *tiles.doc, selected);
+            expectFitsAt(panel, width, height, "event " + std::to_string(selected));
+            EXPECT_TRUE(panel.tiled()) << width << "x" << height;
+        }
+        panel.enterBeat("soon");
+        expectFitsAt(panel, width, height, "a refusal");
+    }
+}
+
+TEST(EventPanelTiles, TilesPaintAWellWithAnOutlineAndADimCaption)
+{
+    auto style = loudStyle();
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+    showState(panel, *tiles.doc, 0);
+    const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), false, 1.0f);
+    for (const auto& title : panel.tileTitles())
+    {
+        const auto tile = panel.tileBounds(title);
+        EXPECT_GT(pixelsNear(image, tile.withHeight(2), style.outline, 60), tile.getWidth() / 2) << title << ": outline";
+        EXPECT_GT(pixelsNear(image, tile.reduced(4), style.background, 12), 100) << title << ": the well";
+        const auto& caption = labelWithText(panel, title);
+        EXPECT_TRUE(tile.contains(boundsIn(panel, caption))) << title;
+        EXPECT_GT(pixelsNear(image, boundsIn(panel, caption), style.textDim, 60), 3) << title << ": the caption";
+    }
+    EXPECT_TRUE(near(image.getPixelAt(1, 1), style.panel, 12)) << "the panel's ground around the tiles";
+}
+
+TEST(EventPanelTiles, EveryControlExplainsItselfOnHover)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+    for (int selected = -1; selected < 3; ++selected)
+    {
+        showState(panel, *tiles.doc, selected);
+        for (const auto* control : reachable(panel))
+        {
+            // JUCE's TooltipWindow asks the control under the mouse itself, not its parents.
+            auto* client = dynamic_cast<juce::SettableTooltipClient*>(const_cast<juce::Component*>(control));
+            EXPECT_TRUE(client != nullptr && client->getTooltip().isNotEmpty()) << "event " << selected << ": " << boundsIn(panel, *control).toString();
+        }
+    }
+}
+
+// Tiled, no stem keys: SELECTED names the stem the editor works on, in the stem's colour, with or
+// without a selected event, and follows the owner's choice (the host's strip lanes).
+TEST(EventPanelTiles, SelectedNamesTheStemInsteadOfKeys)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+    showState(panel, *tiles.doc, -1);
+    panel.setSelectedStem(2);
+    auto& name = labelWithText(panel, "Stem 3");
+    EXPECT_TRUE(name.isVisible());
+    EXPECT_TRUE(panel.tileBounds("SELECTED").contains(boundsIn(panel, name)));
+    EXPECT_EQ(name.findColour(juce::Label::textColourId), style.stem(2));
+    EXPECT_FALSE(name.getTooltip().isEmpty());
+    panel.setStemTitles({"", "", "Voice", ""});
+    EXPECT_EQ(labelWithText(panel, "Voice").isVisible(), true) << "a title replaces the number";
+    panel.setBounds(0, 0, 480, 300);
+    EXPECT_FALSE(labelWithText(panel, "Voice").isVisible()) << "the rows have their keys";
+}
+
+// A host's own keys in a tile of its own (A³ Tunes: LISTEN) after EDIT; RECORD gives it a column.
+TEST(EventPanelTiles, AHostTileSitsAfterEdit)
+{
+    const EditorStyle style;
+    EventPanel panel(style);
+    TileDocument tiles;
+    panel.setDocument(tiles.doc.get(), true);
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+    showState(panel, *tiles.doc, 0);
+    const auto recordAlone = panel.tileBounds("RECORD");
+
+    juce::Component keys;
+    panel.setHostTile("LISTEN", &keys);
+    EXPECT_EQ(keys.getParentComponent(), &panel);
+    EXPECT_TRUE(keys.isVisible());
+    EXPECT_EQ(panel.tileTitles(),
+              juce::StringArray({"SELECTED", "TIME", "SHAPE", "LENGTH AND TEMPO", "DIRECTION AND SEED",
+                                 "ADD AT PLAYHEAD", "RECORD", "EDIT", "LISTEN"}));
+    const auto listen = panel.tileBounds("LISTEN");
+    EXPECT_TRUE(listen.contains(keys.getBounds()));
+    EXPECT_FALSE(keys.getBounds().isEmpty());
+    EXPECT_EQ(listen.getY(), panel.tileBounds("EDIT").getY());
+    EXPECT_LT(panel.tileBounds("EDIT").getRight(), listen.getX());
+    EXPECT_LT(panel.tileBounds("RECORD").getWidth(), recordAlone.getWidth()) << "RECORD gives up a column";
+    EXPECT_TRUE(panel.tileBounds("RECORD").contains(panel.recArea()));
+
+    showState(panel, *tiles.doc, -1);
+    EXPECT_TRUE(panel.tileTitles().contains("LISTEN")) << "with or without a selection";
+
+    panel.setBounds(0, 0, 480, 300);
+    EXPECT_FALSE(keys.isVisible()) << "the rows have no room for it: the host keeps the keys elsewhere";
+    panel.setBounds(0, 0, tunesWidth, tunesHeight);
+    EXPECT_TRUE(keys.isVisible());
+
+    panel.setHostTile({}, nullptr);
+    EXPECT_EQ(keys.getParentComponent(), nullptr) << "handed back";
+    EXPECT_FALSE(panel.tileTitles().contains("LISTEN"));
+    EXPECT_EQ(panel.tileBounds("RECORD"), recordAlone);
 }

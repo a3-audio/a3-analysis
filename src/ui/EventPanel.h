@@ -29,6 +29,11 @@
 // Moved from A³ Tunes (2026-11-29) for StemDeck and Tunes alike: colours come from the owner's
 // EditorStyle, every size from the panel's own height (ten rows) and width; a text that would not
 // fit its control on one line is set smaller, never clipped.
+// Wide (A³ Tunes, the mockup of 2026-12-06), the same controls sit in captioned tiles, their faces
+// in capitals: SELECTED (the stem keys, the start, ACTIVE), TIME, the type's tiles (a shot: SHAPE,
+// LENGTH AND TEMPO, DIRECTION AND SEED; a pos set: POSITION and PATH; a width set: WIDTH and PATH),
+// ADD AT PLAYHEAD, RECORD and EDIT. A tile shows while any of its controls does. Every control
+// carries a tooltip; it shows where the host has a juce::TooltipWindow.
 class EventPanel : public juce::Component
 {
 public:
@@ -146,8 +151,40 @@ public:
     // The panel is ten rows tall: a row is its height, less the margins, in ten.
     static constexpr int rowCount = 10;
 
+    // Wide enough (A³ Tunes), the controls sit in captioned tiles as in the mockup of 2026-12-06;
+    // narrow (the deck's popup), in the rows above. The shown tiles' captions in reading order, and
+    // where a tile is; empty when not tiled or no such tile is shown.
+    bool tiled() const { return tiledLayout; }
+    juce::StringArray tileTitles() const;
+    juce::Rectangle<int> tileBounds(const juce::String& title) const;
+    // A host's own keys in a tile after EDIT (A³ Tunes: LISTEN). The panel takes `keys` as its
+    // child and shows it only while tiled; the host takes it back (another parent) when it wants it
+    // elsewhere. nullptr: no host tile (the keys are removed from the panel).
+    void setHostTile(const juce::String& caption, juce::Component* keys);
+
 private:
     class Look;
+
+    // The tiles in reading order (three rows of the mockup's four columns).
+    enum class Slot
+    {
+        selected,
+        time,
+        type,
+        typeMore,
+        direction,
+        add,
+        record,
+        edit,
+        host
+    };
+    static constexpr int slotCount = 9;
+    struct Tile
+    {
+        juce::Label caption;
+        juce::Rectangle<int> bounds;
+        std::vector<juce::Component*> members; // shown while any of these is
+    };
 
     const a3t::Event* selectedEvent() const;
     bool selectStem(int stemIndex);
@@ -167,6 +204,14 @@ private:
     void showWidthSliderEnabled(bool);
     std::optional<double> numberIn(const juce::String&);
     a3t::Event newEventAtPlayhead(a3t::EventType) const;
+    void layRows(juce::Rectangle<int> area, int line, int gap);
+    void layTiles(juce::Rectangle<int> area);
+    void showFaces();
+    void showTiles();
+    void setTileCaptions(const a3t::Event*);
+    void giveTooltips();
+    Tile& tile(Slot slot) { return tiles[(size_t)slot]; }
+    const Tile& tile(Slot slot) const { return tiles[(size_t)slot]; }
 
     const EditorStyle& style;
     std::unique_ptr<Look> look;
@@ -180,6 +225,7 @@ private:
     juce::Label header, noticeLabel;
     juce::Label stemCaption{{}, "Stem"}, beatCaption{{}, "Beat"};
     StemKeys stemRow{style};
+    juce::Label stemNameLabel; // tiled: the stem by name, chosen by the host's strip lanes
     std::array<juce::String, a3t::numStems> stemTitles;
     juce::Label beatField, barLabel, originLabel;
     juce::TextButton barBack{"-1 bar"}, beatBack{"-1"}, beatForward{"+1"}, barForward{"+1 bar"};
@@ -211,6 +257,11 @@ private:
     juce::Slider widthSlider{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
     bool draggingWidth = false;
     juce::TextButton addButtons[5];
+
+    std::array<Tile, slotCount> tiles;
+    juce::Component* hostKeys = nullptr;
+    bool holdsHostKeys() const { return hostKeys != nullptr && hostKeys->getParentComponent() == this; }
+    bool tiledLayout = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EventPanel)
 };
