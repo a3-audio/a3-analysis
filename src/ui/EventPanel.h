@@ -157,6 +157,10 @@ public:
     bool tiled() const { return tiledLayout; }
     juce::StringArray tileTitles() const;
     juce::Rectangle<int> tileBounds(const juce::String& title) const;
+    // A host's own keys in a tile after EDIT (A³ Tunes: LISTEN). The panel takes `keys` as its
+    // child and shows it only while tiled; the host takes it back (another parent) when it wants it
+    // elsewhere. nullptr: no host tile (the keys are removed from the panel).
+    void setHostTile(const juce::String& caption, juce::Component* keys);
 
 private:
     class Look;
@@ -171,9 +175,10 @@ private:
         direction,
         add,
         record,
-        edit
+        edit,
+        host
     };
-    static constexpr int slotCount = 8;
+    static constexpr int slotCount = 9;
     struct Tile
     {
         juce::Label caption;
@@ -220,6 +225,7 @@ private:
     juce::Label header, noticeLabel;
     juce::Label stemCaption{{}, "Stem"}, beatCaption{{}, "Beat"};
     StemKeys stemRow{style};
+    juce::Label stemNameLabel; // tiled: the stem by name, chosen by the host's strip lanes
     std::array<juce::String, a3t::numStems> stemTitles;
     juce::Label beatField, barLabel, originLabel;
     juce::TextButton barBack{"-1 bar"}, beatBack{"-1"}, beatForward{"+1"}, barForward{"+1 bar"};
@@ -253,6 +259,8 @@ private:
     juce::TextButton addButtons[5];
 
     std::array<Tile, slotCount> tiles;
+    juce::Component* hostKeys = nullptr;
+    bool holdsHostKeys() const { return hostKeys != nullptr && hostKeys->getParentComponent() == this; }
     bool tiledLayout = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EventPanel)

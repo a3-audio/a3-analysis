@@ -284,7 +284,7 @@ EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), loo
     tile(Slot::add).caption.setText("ADD AT PLAYHEAD", juce::dontSendNotification);
     tile(Slot::record).caption.setText("RECORD", juce::dontSendNotification);
     tile(Slot::edit).caption.setText("EDIT", juce::dontSendNotification);
-    tile(Slot::selected).members = {&stemRow, &beatField, &barLabel, &activeToggle, &originLabel};
+    tile(Slot::selected).members = {&stemRow, &stemNameLabel, &beatField, &barLabel, &activeToggle, &originLabel};
     tile(Slot::time).members = {&barBack, &beatBack, &beatForward, &barForward};
     tile(Slot::type).members = {&shapeButtons[0], &shapeButtons[1], &shapeButtons[2], &shapeButtons[3],
                                 &azimuthField,    &elevationField,  &widthField};
@@ -306,6 +306,8 @@ EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), loo
 
     stemRow.onPressed = [this](int s) { chooseStem(s); };
     addAndMakeVisible(stemRow);
+    stemNameLabel.setJustificationType(juce::Justification::centredLeft);
+    addChildComponent(stemNameLabel);
     showStemKeys();
 
     barBack.onClick = [this] { nudge(-(double)beatsPerBar); };
@@ -500,6 +502,8 @@ void EventPanel::showStemKeys()
 {
     stemRow.setTitles(stemTitles);
     stemRow.setSelected(stem);
+    stemNameLabel.setText(stemLabel(stem), juce::dontSendNotification);
+    stemNameLabel.setColour(juce::Label::textColourId, style.stem(stem));
 }
 
 void EventPanel::showFields()
@@ -588,6 +592,8 @@ void EventPanel::giveTooltips()
     for (auto* child : stemRow.getChildren())
         if (auto* key = dynamic_cast<juce::TextButton*>(child))
             key->setTooltip("The stem the editor works on: REC and the add keys act on it");
+    stemNameLabel.setTooltip("The stem the editor works on: REC and the add keys act on it; click a lane in the "
+                             "strip (or press 1-4) for another");
     beatField.setTooltip("The event's start in beats from the grid's first beat: type a number");
     barBack.setTooltip("Move the event one bar earlier");
     beatBack.setTooltip("Move the event one beat earlier");
@@ -1119,6 +1125,15 @@ void EventPanel::resized()
         tiledLayout = tiledNow;
         showFaces();
     }
+    // Tiled, the host's strip lanes choose the stem: SELECTED names it instead of keying it.
+    stemRow.setVisible(!tiledLayout);
+    stemNameLabel.setVisible(tiledLayout);
+    tile(Slot::host).members.clear();
+    if (holdsHostKeys())
+    {
+        hostKeys->setVisible(tiledLayout);
+        tile(Slot::host).members.push_back(hostKeys);
+    }
     if (tiledLayout)
         layTiles(getLocalBounds().reduced(gap));
     else
@@ -1140,6 +1155,7 @@ void EventPanel::layTiles(juce::Rectangle<int> area)
                         &originLabel, &seedLabel, &pathLabel, &beatField, &azimuthField, &elevationField, &widthField,
                         &noticeLabel, &recWidthCaption})
         label->setFont(font);
+    stemNameLabel.setFont(font.withStyle("Bold"));
     header.setFont(juce::FontOptions(unit * titleUnits * headerFontShare * style.scale, juce::Font::bold));
     const auto captionHeight = px(captionUnits);
     for (auto& t : tiles)
@@ -1184,7 +1200,8 @@ void EventPanel::layTiles(juce::Rectangle<int> area)
     };
 
     const auto selected = place(Slot::selected, 0, 0, 2);
-    layRow(selected[0], {{&stemCaption, 1.0f}, {&stemRow, (float)StemKeys::count}}, gap);
+    stemRow.setBounds({});
+    layRow(selected[0], {{&stemCaption, 1.0f}, {&stemNameLabel, (float)StemKeys::count}}, gap);
     layRow(selected[1], {{&beatCaption, 0.9f}, {&beatField, 1.0f}, {&barLabel, 1.0f}, {&activeToggle, 1.5f},
                          {&originLabel, 1.0f}},
            gap);
@@ -1209,13 +1226,19 @@ void EventPanel::layTiles(juce::Rectangle<int> area)
     const auto add = place(Slot::add, 1, 2, 2);
     layRow(add[0], {{&addButtons[0], 1.0f}, {&addButtons[1], 1.0f}, {&addButtons[2], 1.0f}}, gap);
     layRow(add[1], {{&addButtons[3], 1.0f}, {&addButtons[4], 1.0f}, {nullptr, 1.0f}}, gap);
-    const auto record = place(Slot::record, 2, 0, 3);
+    // A host tile (A³ Tunes: LISTEN) takes RECORD's third column.
+    const auto host = holdsHostKeys();
+    const auto record = place(Slot::record, 2, 0, host ? 2 : 3);
     layRow(record[0], {{&recButton, 1.2f}, {&snapButton, 0.8f}, {&snapBox, 0.7f}, {&recWidthCaption, 0.6f},
                        {&widthSlider, 3.0f}},
            gap);
     widthSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, px(2.0f), record[0].getHeight());
-    const auto edit = place(Slot::edit, 2, 3, 1);
+    const auto edit = place(Slot::edit, 2, host ? 2 : 3, 1);
     layRow(edit[0], {{&undoButton, 1.0f}, {&redoButton, 1.0f}, {&deleteEventButton, 1.0f}}, gap);
+    if (host)
+        hostKeys->setBounds(place(Slot::host, 2, 3, 1)[0]);
+    else
+        tile(Slot::host).bounds = {};
 }
 
 void EventPanel::layRows(juce::Rectangle<int> area, int line, int gap)
@@ -1230,6 +1253,7 @@ void EventPanel::layRows(juce::Rectangle<int> area, int line, int gap)
         label->setFont(font);
     header.setFont(juce::FontOptions((float)line * headerFontShare * style.scale, juce::Font::bold));
 
+    stemNameLabel.setBounds({});
     const auto next = [&] { return area.removeFromTop(line).reduced(0, gap / 2); };
     header.setBounds(next().withTrimmedLeft(gap * 2));
     noticeLabel.setBounds(next());
@@ -1269,4 +1293,16 @@ void EventPanel::layRows(juce::Rectangle<int> area, int line, int gap)
     layRow(next(), {{&addButtons[0], 1.0f}, {&addButtons[1], 1.0f}, {&addButtons[2], 1.0f}, {&addButtons[3], 1.0f},
                     {&addButtons[4], 1.0f}},
            gap);
+}
+
+void EventPanel::setHostTile(const juce::String& caption, juce::Component* keys)
+{
+    if (holdsHostKeys() && hostKeys != keys)
+        removeChildComponent(hostKeys);
+    hostKeys = keys;
+    tile(Slot::host).caption.setText(caption, juce::dontSendNotification);
+    if (keys != nullptr)
+        addChildComponent(keys);
+    resized();
+    repaint();
 }
