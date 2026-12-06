@@ -26,8 +26,8 @@ stemevents::Status statusOf (a3t::Status status)
 	return stemevents::Status::none;
 }
 
-// A v1 events file has no uuid, so only its name ties it to a set. An NI Stems
-// file "<base>.stem.mp4" or a loose stem "<base>.flac" beside "<base>.a3mkv"
+// A v1 events file has no uuid, so only its name ties it to a set. A loose stem
+// "<base>.flac" beside "<base>.a3mkv"
 // maps to the same "<base>.a3events.json" (stemevents::fileFor): then the file
 // is that set's, and the .a3mkv neither applies nor writes it. Only the
 // extensions StemDeck plays count, so a cover "<base>.jpg" claims nothing.

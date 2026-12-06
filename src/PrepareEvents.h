@@ -92,7 +92,7 @@ namespace prepareevents
 	};
 
 	// What the seeds are named after: the events file's name without ".a3events.json", i.e. the first
-	// stem file's name without its extension ("Song - 1 - drums", "Song" for "Song.stem.mp4").
+	// stem file's name without its extension ("Song - 1 - drums").
 	std::string seedNameFor (const juce::File& firstStemFile);
 
 	// The track's length in seconds, from the audio: the first stem's reader (what the Python reads from

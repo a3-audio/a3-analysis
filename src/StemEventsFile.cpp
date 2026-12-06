@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "StemEventsFile.h"
 
-#include "NiStems.h"
 
 #include <algorithm>
 #include <cmath>
@@ -153,11 +152,7 @@ namespace stemevents
 
 	juce::File fileFor (const juce::File& firstStemFile)
 	{
-		const auto name = firstStemFile.getFileName();
-		const auto base = isNiStemFileName (name.toStdString())
-			? juce::String (niStemTitle (name.toStdString()))
-			: firstStemFile.getFileNameWithoutExtension();
-		return firstStemFile.getSiblingFile (base + ".a3events.json");
+		return firstStemFile.getSiblingFile (firstStemFile.getFileNameWithoutExtension() + ".a3events.json");
 	}
 
 	namespace

@@ -43,12 +43,6 @@ TEST (StemEventsFile, FileForSitsBesideTheFirstStemFileWithoutItsExtension)
 	EXPECT_EQ (fileFor (dir.getChildFile ("Song_bass.flac")), dir.getChildFile ("Song_bass.a3events.json"));
 }
 
-TEST (StemEventsFile, FileForDropsTheWholeNiStemsExtension)
-{
-	const juce::File dir ("/music/Artist");
-	EXPECT_EQ (fileFor (dir.getChildFile ("Song.stem.mp4")), dir.getChildFile ("Song.a3events.json"));
-}
-
 TEST (StemEventsFile, RoundTripKeepsEveryField)
 {
 	const auto file = freshDir ("round").getChildFile ("a.a3events.json");

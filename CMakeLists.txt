@@ -92,7 +92,7 @@ else()
     set(a3_analysis_laws a3-analysis-laws)
 endif()
 
-# NI Stems (.stem.mp4) are AAC or ALAC, which JUCE does not decode on Linux: FFmpeg's libraries.
+# FFmpeg's libraries: the .a3mkv reader (libavformat, libavcodec) and SHA-256 (libavutil).
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(A3_ANALYSIS_LIBAV REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil)
 
@@ -120,9 +120,6 @@ add_library(a3-analysis STATIC
     src/LibraryGrids.cpp
     src/LibraryPath.cpp
     src/MotionLite.cpp
-    src/NiStemInfo.cpp
-    src/NiStemReader.cpp
-    src/NiStems.cpp
     src/PathRecorder.cpp
     src/PlaylistM3u.cpp
     src/PrepareEvents.cpp

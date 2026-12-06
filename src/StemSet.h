@@ -11,7 +11,6 @@
 //   "Artist - Title - DUB.wav", "... - KICK.wav", "... - PADS.wav", "... - PERC.wav"
 //   "Title - 1 - drums.flac", "Title - 3 - other.flac" (slots 1 and 3)
 //   "Any Stereo File.flac" (slot 1 alone)
-//   "Title.stem.mp4" (NI Stems, all four slots; NiStems.h)
 struct StemSet
 {
 	static constexpr int numStems = 4;
@@ -24,9 +23,6 @@ struct StemSet
 	std::array<juce::File, numStems> files;
 	std::array<juce::String, numStems> stemNames;
 	double lengthSeconds = 0.0; // from the first file's header
-	// An NI Stems set: every slot is the same .stem.mp4, slot n its track n + 1
-	// (createStemReader, StemReader.h); its first file names it, as any set's.
-	bool niStems = false;
 	// An .a3mkv track (A3mkvInfo.h): every slot is the same file, slot n its
 	// audio track n + 1 (the original is track 0); named by its a3t.json title.
 	bool a3mkv = false;

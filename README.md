@@ -17,7 +17,7 @@ This repository ships no package of its own; its code is compiled into `stemdeck
 
 | Part | Files |
 |---|---|
-| Stem set reading | `StemSet`, `StemReader`, `StemNames`, `A3mkvInfo`, `A3mkvStemReader`, `A3tAdapter`, `NiStems`, `NiStemInfo`, `NiStemReader`, `LibraryPath`, `FileLock`, `PlaylistM3u` (extended M3U8 read and write) |
+| Stem set reading | `StemSet`, `StemReader`, `StemNames`, `A3mkvInfo`, `A3mkvStemReader`, `A3tAdapter`, `LibraryPath`, `FileLock`, `PlaylistM3u` (extended M3U8 read and write) |
 | Tempo, bar, sections | `TempoAnalysis`, `BarPhase`, `SectionAnalysis`, `Sections`, `CachedGrid`, `GridEdit`, `AnalysisSteps.h`, `LibraryGrids`, `GridAction.h` |
 | Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
 | Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `EventScheduler` (the spatial laws, `Buses.h` and `PadState.h` they use are a3-library's `src/a3-spatial`) |
@@ -79,10 +79,7 @@ JOBS=2 ./test.sh                                                                
 
 The tests are StemDeck's tests of these files. The editor widgets' tests (`a3-analysis-ui-tests`,
 from A³ Tunes) need an X display; `test.sh` sets `DISPLAY` to `:2` (the build host's Xvfb) when none
-is set. `NiStemReader` tests make their fixtures with the
-`ffmpeg` program and skip without it; `NiStemReaderOnARealFile` runs only with
-`STEMDECK_NI_STEMS_FILE` set to a real `.stem.mp4`. That variable keeps its StemDeck name for
-compatibility.
+is set.
 
 ## Licence
 
