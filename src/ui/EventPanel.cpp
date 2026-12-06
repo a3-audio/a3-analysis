@@ -19,12 +19,21 @@ constexpr float gapShare = 0.14f;
 constexpr float fontShare = 0.5f;
 constexpr float headerFontShare = 0.58f;
 constexpr float stemMarkShare = 0.18f;
-// Narrower than this many row heights, the panel lays out compact (A³ Tunes' panel is never so narrow).
+// Narrower than this many row heights, the panel lays out in rows (the deck's popup); wider, in tiles.
 constexpr float compactWidthInRows = 20.0f;
 constexpr float disabledAlpha = 0.35f; // as a disabled key draws
 // A stem key's width in the stem row, against the caption's 1: at the deck's 480 x 300 the keys
 // are about twice as wide as tall, never narrower than tall.
 constexpr float stemKeyWeight = 0.8f;
+// The tiles (the mockup of 2026-12-06), in units of a key's height: the title row (header and
+// notice), a tile's caption, its padding, the gap between its rows of keys and between tiles.
+constexpr float titleUnits = 0.8f, captionUnits = 0.5f, paddingUnits = 0.2f, keyGapUnits = 0.15f,
+                tileGapUnits = 0.2f, tileCornerUnits = 0.15f;
+constexpr int tileColumns = 4;
+constexpr std::array<int, 3> keyRowsPerTileRow{2, 2, 1};
+constexpr float captionFontShare = 0.85f;   // of a tile caption's height
+constexpr float headerWidthShare = 0.55f;   // of the title row; the notice has the rest
+constexpr float tileOutlineThickness = 1.0f; // as the fields' outline
 static_assert(a3t::numStems == StemKeys::count, "the stem row (a3-library's StemKeys) has a key per stem");
 
 // The panel's own names for the stems, as A³ Tunes' strip rows and StemDeck's decks count them.
@@ -262,6 +271,29 @@ std::vector<double> EventPanel::snapChoices()
 EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), look(std::make_unique<Look>())
 {
     setLookAndFeel(look.get());
+    // First among the children, so a caption is found before a control's own label of that name.
+    for (auto& t : tiles)
+    {
+        t.caption.setJustificationType(juce::Justification::centredLeft);
+        t.caption.setBorderSize({});
+        addChildComponent(t.caption);
+    }
+    tile(Slot::selected).caption.setText("SELECTED", juce::dontSendNotification);
+    tile(Slot::time).caption.setText("TIME", juce::dontSendNotification);
+    tile(Slot::direction).caption.setText("DIRECTION AND SEED", juce::dontSendNotification);
+    tile(Slot::add).caption.setText("ADD AT PLAYHEAD", juce::dontSendNotification);
+    tile(Slot::record).caption.setText("RECORD", juce::dontSendNotification);
+    tile(Slot::edit).caption.setText("EDIT", juce::dontSendNotification);
+    tile(Slot::selected).members = {&stemRow, &beatField, &barLabel, &activeToggle, &originLabel};
+    tile(Slot::time).members = {&barBack, &beatBack, &beatForward, &barForward};
+    tile(Slot::type).members = {&shapeButtons[0], &shapeButtons[1], &shapeButtons[2], &shapeButtons[3],
+                                &azimuthField,    &elevationField,  &widthField};
+    tile(Slot::typeMore).members = {&shorterButton, &barsBox,  &longerButton, &slowerButton,
+                                    &speedBox,      &fasterButton, &pathLabel, &deletePathButton};
+    tile(Slot::direction).members = {&forwardButton, &reverseButton, &newSeedButton, &seedLabel};
+    tile(Slot::add).members = {&addButtons[0], &addButtons[1], &addButtons[2], &addButtons[3], &addButtons[4]};
+    tile(Slot::record).members = {&recButton, &snapButton, &snapBox, &widthSlider};
+    tile(Slot::edit).members = {&undoButton, &redoButton, &deleteEventButton};
     for (auto* field : {&beatField, &azimuthField, &elevationField, &widthField})
     {
         field->setEditable(true, true, false);
@@ -324,10 +356,9 @@ EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), loo
     widthSlider.onDragEnd = [this] { dragWidth(Gesture::end, widthSlider.getValue()); };
 
     for (int i = 0; i < 5; ++i)
-    {
-        addButtons[i].setButtonText("+ " + typeName(addTypes[i]));
         addButtons[i].onClick = [this, i] { pressAdd(addTypes[i]); };
-    }
+    showFaces();
+    giveTooltips();
 
     for (auto* c : std::initializer_list<juce::Component*>{
              &header, &noticeLabel, &stemCaption, &activeToggle, &originLabel, &beatCaption, &beatField,
@@ -369,6 +400,8 @@ void EventPanel::applyColours()
         caption->setColour(juce::Label::textColourId, style.textDim);
     for (auto* value : {&seedLabel, &pathLabel})
         value->setColour(juce::Label::textColourId, style.text);
+    for (auto& t : tiles)
+        t.caption.setColour(juce::Label::textColourId, style.textDim);
     // Typed values sit in a well, so they read as fields.
     for (auto* field : {&beatField, &azimuthField, &elevationField, &widthField})
     {
@@ -485,6 +518,7 @@ void EventPanel::showFields()
         showShot(none);
         showDirection(none);
         showWidth(none);
+        setTileCaptions(nullptr);
         return;
     }
     header.setText(stemLabel(event->stem) + "  ·  " + typeName(event->type) + "  ·  beat " + numberText(event->beat),
@@ -499,6 +533,100 @@ void EventPanel::showFields()
     showShot(*event);
     showDirection(*event);
     showWidth(*event);
+    setTileCaptions(event);
+}
+
+// The type's tiles say what they hold: a shot's three, or a pos or width set's value and path.
+void EventPanel::setTileCaptions(const a3t::Event* event)
+{
+    const auto type = event != nullptr ? event->type : a3t::EventType::unknown;
+    const auto set = type == a3t::EventType::setpos || type == a3t::EventType::setwidth;
+    tile(Slot::type).caption.setText(type == a3t::EventType::setpos     ? "POSITION"
+                                     : type == a3t::EventType::setwidth ? "WIDTH"
+                                                                        : "SHAPE",
+                                     juce::dontSendNotification);
+    tile(Slot::typeMore).caption.setText(set ? "PATH" : "LENGTH AND TEMPO", juce::dontSendNotification);
+}
+
+// The keys' faces: the rows' words, or the tiles' capitals (the mockup's).
+void EventPanel::showFaces()
+{
+    const auto button = [this](juce::Button& b, const juce::String& rows) {
+        b.setButtonText(tiledLayout ? rows.toUpperCase() : rows);
+    };
+    const auto caption = [this](juce::Label& l, const juce::String& rows, const juce::String& tiles) {
+        l.setText(tiledLayout ? tiles : rows, juce::dontSendNotification);
+    };
+    button(barBack, "-1 bar");
+    button(barForward, "+1 bar");
+    button(activeToggle, "Active");
+    button(shorterButton, "Shorter");
+    button(longerButton, "Longer");
+    button(slowerButton, "Slower");
+    button(fasterButton, "Faster");
+    button(forwardButton, "Forward");
+    button(reverseButton, "Reverse");
+    button(newSeedButton, "New seed");
+    button(deletePathButton, "Delete path");
+    button(undoButton, "Undo");
+    button(redoButton, "Redo");
+    button(snapButton, "Snap");
+    deleteEventButton.setButtonText(tiledLayout ? "DELETE" : "Delete event");
+    for (int i = 0; i < 5; ++i)
+        button(addButtons[i], "+ " + typeName(addTypes[i]));
+    caption(stemCaption, "Stem", "STEM");
+    caption(beatCaption, "Beat", "START");
+    caption(seedCaption, "Seed", "SEED");
+    caption(azimuthCaption, "Azimuth", "AZIMUTH");
+    caption(elevationCaption, "Elevation", "ELEVATION");
+    caption(recWidthCaption, "Width", "WIDTH");
+}
+
+// A short word on every control, for the host's TooltipWindow.
+void EventPanel::giveTooltips()
+{
+    for (auto* child : stemRow.getChildren())
+        if (auto* key = dynamic_cast<juce::TextButton*>(child))
+            key->setTooltip("The stem the editor works on: REC and the add keys act on it");
+    beatField.setTooltip("The event's start in beats from the grid's first beat: type a number");
+    barBack.setTooltip("Move the event one bar earlier");
+    beatBack.setTooltip("Move the event one beat earlier");
+    beatForward.setTooltip("Move the event one beat later");
+    barForward.setTooltip("Move the event one bar later");
+    activeToggle.setTooltip("Off: the event stays in the file but does not play");
+    const char* const shapeTips[] = {"ORBIT: the stem circles; the tempo sets the laps",
+                                     "CROSS: the stem hops from side to side, a hop per beat at x1",
+                                     "RISE: the stem climbs and narrows",
+                                     "SCAT: the stem hops to places the seed picks"};
+    for (int i = 0; i < 4; ++i)
+        shapeButtons[i].setTooltip(shapeTips[i]);
+    shorterButton.setTooltip("The next shorter length (StemDeck's lengths)");
+    longerButton.setTooltip("The next longer length");
+    barsBox.setTooltip("The shot's length in bars");
+    slowerButton.setTooltip("The next slower tempo");
+    fasterButton.setTooltip("The next faster tempo");
+    speedBox.setTooltip("The shot's tempo against the beat");
+    forwardButton.setTooltip("The shot runs forward");
+    reverseButton.setTooltip("The shot runs backwards: ORBIT turns the other way, CROSS hops in reverse");
+    newSeedButton.setTooltip("A new random seed: another pattern of the same shape");
+    azimuthField.setTooltip("Direction in degrees, -180 to 180, 0 is the front: type a number");
+    elevationField.setTooltip("Height in degrees, -90 to 90: type a number");
+    widthField.setTooltip("Width in degrees: type a number");
+    deletePathButton.setTooltip("Delete the recorded path; the start value stays");
+    deleteEventButton.setTooltip("Delete the selected event");
+    undoButton.setTooltip("Undo the last edit");
+    redoButton.setTooltip("Redo the edit undone last");
+    recButton.setTooltip("3D REC: record a path by dragging on the sphere or the width slider");
+    snapButton.setTooltip("Snap recorded points to the grid, at the division beside it");
+    snapBox.setTooltip("The snap division");
+    widthSlider.setTooltip("With 3D REC armed: drag to record a width path");
+    const char* const addTips[] = {"Add a shot at the playhead, on the selected stem",
+                                   "Add a position at the playhead, on the selected stem",
+                                   "Add a position reset (back home) at the playhead",
+                                   "Add a width at the playhead, on the selected stem",
+                                   "Add a width reset (back home) at the playhead"};
+    for (int i = 0; i < 5; ++i)
+        addButtons[i].setTooltip(addTips[i]);
 }
 
 void EventPanel::showShot(const a3t::Event& event)
@@ -927,6 +1055,18 @@ void EventPanel::showNotice(const juce::String& text)
 void EventPanel::paint(juce::Graphics& g)
 {
     g.fillAll(style.panel);
+    // A tile is a well with an outline, as the fields are.
+    const auto corner = (float)header.getHeight() / titleUnits * tileCornerUnits;
+    for (const auto& t : tiles)
+    {
+        if (!t.caption.isVisible())
+            continue;
+        const auto area = t.bounds.toFloat();
+        g.setColour(style.background);
+        g.fillRoundedRectangle(area, corner);
+        g.setColour(style.outline);
+        g.drawRoundedRectangle(area.reduced(tileOutlineThickness / 2.0f), corner, tileOutlineThickness);
+    }
     if (selectedEvent() == nullptr)
         return;
     // The stem's identity beside the header: its colour, as in the strip and the sphere.
@@ -936,6 +1076,34 @@ void EventPanel::paint(juce::Graphics& g)
     g.fillRect(line.withX(line.getX() - mark * 2.0f).withWidth(mark));
 }
 
+juce::StringArray EventPanel::tileTitles() const
+{
+    juce::StringArray titles;
+    for (const auto& t : tiles)
+        if (t.caption.isVisible())
+            titles.add(t.caption.getText());
+    return titles;
+}
+
+juce::Rectangle<int> EventPanel::tileBounds(const juce::String& title) const
+{
+    for (const auto& t : tiles)
+        if (t.caption.isVisible() && t.caption.getText() == title)
+            return t.bounds;
+    return {};
+}
+
+// A tile shows while any of its controls does; none while the panel lays out in rows.
+void EventPanel::showTiles()
+{
+    for (auto& t : tiles)
+    {
+        const auto shown = tiledLayout && std::any_of(t.members.begin(), t.members.end(),
+                                                      [](const juce::Component* c) { return c->isVisible(); });
+        t.caption.setVisible(shown);
+    }
+}
+
 void EventPanel::resized()
 {
     auto area = getLocalBounds();
@@ -943,10 +1111,117 @@ void EventPanel::resized()
     area.reduce(gap * 2, gap);
     // The rows share what the margins leave, so the last one is as tall as the others.
     const auto line = area.getHeight() / rowCount;
-    // Narrow (the deck's popup): the Length and Tempo captions give their room to the keys and
-    // boxes; the boxes still say "4 bar" and "x1".
-    const auto compact = (float)getWidth() < compactWidthInRows * (float)line;
     look->scale = style.scale;
+    // Narrow (the deck's popup) in rows, else in tiles.
+    const auto tiledNow = line > 0 && (float)getWidth() >= compactWidthInRows * (float)line;
+    if (tiledNow != tiledLayout)
+    {
+        tiledLayout = tiledNow;
+        showFaces();
+    }
+    if (tiledLayout)
+        layTiles(getLocalBounds().reduced(gap));
+    else
+        layRows(area, line, gap);
+    showTiles();
+}
+
+void EventPanel::layTiles(juce::Rectangle<int> area)
+{
+    auto units = titleUnits;
+    for (const auto rows : keyRowsPerTileRow)
+        units += tileGapUnits + captionUnits + 2.0f * paddingUnits + (float)rows + (float)(rows - 1) * keyGapUnits;
+    const auto unit = (float)area.getHeight() / units;
+    const auto px = [unit](float count) { return juce::roundToInt(count * unit); };
+    const auto gap = juce::jmax(1, px(keyGapUnits));
+
+    const auto font = juce::FontOptions(unit * fontShare * style.scale);
+    for (auto* label : {&stemCaption, &beatCaption, &seedCaption, &azimuthCaption, &elevationCaption, &barLabel,
+                        &originLabel, &seedLabel, &pathLabel, &beatField, &azimuthField, &elevationField, &widthField,
+                        &noticeLabel, &recWidthCaption})
+        label->setFont(font);
+    header.setFont(juce::FontOptions(unit * titleUnits * headerFontShare * style.scale, juce::Font::bold));
+    const auto captionHeight = px(captionUnits);
+    for (auto& t : tiles)
+        t.caption.setFont(juce::FontOptions((float)captionHeight * captionFontShare * style.scale, juce::Font::bold));
+    // The rows' own captions that a tile's caption says already.
+    for (auto* c : {&shapeCaption, &lengthCaption, &tempoCaption, &widthCaption, &pathCaption})
+        c->setBounds({});
+
+    auto title = area.removeFromTop(px(titleUnits));
+    header.setBounds(title.removeFromLeft(juce::roundToInt((float)title.getWidth() * headerWidthShare))
+                         .withTrimmedLeft(gap * 2));
+    noticeLabel.setBounds(title.withTrimmedLeft(gap));
+
+    const auto tileGap = px(tileGapUnits);
+    std::array<juce::Rectangle<int>, keyRowsPerTileRow.size()> tileRows;
+    for (size_t r = 0; r < tileRows.size(); ++r)
+    {
+        const auto rows = keyRowsPerTileRow[r];
+        area.removeFromTop(tileGap);
+        const auto height = px(captionUnits + 2.0f * paddingUnits + (float)rows + (float)(rows - 1) * keyGapUnits);
+        tileRows[r] = r + 1 == tileRows.size() ? area : area.removeFromTop(height);
+    }
+    const auto column = (float)(area.getWidth() - tileGap * (tileColumns - 1)) / (float)tileColumns;
+    const auto pad = px(paddingUnits);
+    // The tile's bounds, its caption, then its rows of keys.
+    const auto place = [&](Slot slot, size_t row, int first, int span) {
+        auto& t = tile(slot);
+        const auto left = area.getX() + juce::roundToInt((float)first * (column + (float)tileGap));
+        const auto right = area.getX() + juce::roundToInt((float)(first + span) * (column + (float)tileGap) - (float)tileGap);
+        t.bounds = tileRows[row].withLeft(left).withRight(right);
+        auto inner = t.bounds.reduced(pad);
+        t.caption.setBounds(inner.removeFromTop(captionHeight));
+        const auto count = keyRowsPerTileRow[row];
+        const auto height = (inner.getHeight() - gap * (count - 1)) / count;
+        std::vector<juce::Rectangle<int>> keys;
+        for (int k = 0; k < count; ++k)
+        {
+            keys.push_back(inner.removeFromTop(height));
+            inner.removeFromTop(gap);
+        }
+        return keys;
+    };
+
+    const auto selected = place(Slot::selected, 0, 0, 2);
+    layRow(selected[0], {{&stemCaption, 1.0f}, {&stemRow, (float)StemKeys::count}}, gap);
+    layRow(selected[1], {{&beatCaption, 0.9f}, {&beatField, 1.0f}, {&barLabel, 1.0f}, {&activeToggle, 1.5f},
+                         {&originLabel, 1.0f}},
+           gap);
+    const auto time = place(Slot::time, 0, 2, 1);
+    layRow(time[0], {{&barBack, 1.0f}, {&barForward, 1.0f}}, gap);
+    layRow(time[1], {{&beatBack, 1.0f}, {&beatForward, 1.0f}}, gap);
+    // A shot, a pos set or a width set: one set is visible, in the same tiles.
+    const auto type = place(Slot::type, 0, 3, 1);
+    layRow(type[0], {{&shapeButtons[0], 1.0f}, {&shapeButtons[1], 1.0f}}, gap);
+    layRow(type[1], {{&shapeButtons[2], 1.0f}, {&shapeButtons[3], 1.0f}}, gap);
+    layRow(type[0], {{&azimuthCaption, 1.0f}, {&azimuthField, 1.0f}}, gap);
+    layRow(type[1], {{&elevationCaption, 1.0f}, {&elevationField, 1.0f}}, gap);
+    layRow(type[0], {{&widthField, 1.0f}, {nullptr, 1.0f}}, gap);
+    const auto more = place(Slot::typeMore, 1, 0, 1);
+    layRow(more[0], {{&shorterButton, 1.0f}, {&barsBox, 1.0f}, {&longerButton, 1.0f}}, gap);
+    layRow(more[1], {{&slowerButton, 1.0f}, {&speedBox, 1.0f}, {&fasterButton, 1.0f}}, gap);
+    layRow(more[0], {{&pathLabel, 1.0f}}, gap);
+    layRow(more[1], {{&deletePathButton, 1.0f}, {nullptr, 0.5f}}, gap);
+    const auto direction = place(Slot::direction, 1, 1, 1);
+    layRow(direction[0], {{&forwardButton, 1.0f}, {&reverseButton, 1.0f}}, gap);
+    layRow(direction[1], {{&newSeedButton, 1.2f}, {&seedCaption, 0.6f}, {&seedLabel, 1.2f}}, gap);
+    const auto add = place(Slot::add, 1, 2, 2);
+    layRow(add[0], {{&addButtons[0], 1.0f}, {&addButtons[1], 1.0f}, {&addButtons[2], 1.0f}}, gap);
+    layRow(add[1], {{&addButtons[3], 1.0f}, {&addButtons[4], 1.0f}, {nullptr, 1.0f}}, gap);
+    const auto record = place(Slot::record, 2, 0, 3);
+    layRow(record[0], {{&recButton, 1.2f}, {&snapButton, 0.8f}, {&snapBox, 0.7f}, {&recWidthCaption, 0.6f},
+                       {&widthSlider, 3.0f}},
+           gap);
+    widthSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, px(2.0f), record[0].getHeight());
+    const auto edit = place(Slot::edit, 2, 3, 1);
+    layRow(edit[0], {{&undoButton, 1.0f}, {&redoButton, 1.0f}, {&deleteEventButton, 1.0f}}, gap);
+}
+
+void EventPanel::layRows(juce::Rectangle<int> area, int line, int gap)
+{
+    // The deck's popup: the Length and Tempo captions give their room to the keys and boxes; the
+    // boxes still say "4 bar" and "x1".
     const auto font = juce::FontOptions((float)line * fontShare * style.scale);
     for (auto* label : {&stemCaption, &beatCaption, &shapeCaption, &lengthCaption, &tempoCaption, &seedCaption,
                         &azimuthCaption, &elevationCaption, &widthCaption, &pathCaption, &barLabel, &originLabel,
@@ -971,18 +1246,11 @@ void EventPanel::resized()
     layRow(typeRow1, {{&shapeCaption, 1.0f}, {&shapeButtons[0], 1.0f}, {&shapeButtons[1], 1.0f},
                       {&shapeButtons[2], 1.0f}, {&shapeButtons[3], 1.0f}},
            gap);
-    if (compact)
-    {
-        lengthCaption.setBounds({});
-        tempoCaption.setBounds({});
-        layRow(typeRow2, {{&shorterButton, 1.0f}, {&barsBox, 1.6f}, {&longerButton, 1.0f}, {&slowerButton, 1.0f},
-                          {&speedBox, 1.4f}, {&fasterButton, 1.0f}},
-               gap);
-    }
-    else
-        layRow(typeRow2, {{&lengthCaption, 1.0f}, {&shorterButton, 1.0f}, {&barsBox, 1.1f}, {&longerButton, 1.0f},
-                          {&tempoCaption, 1.0f}, {&slowerButton, 1.0f}, {&speedBox, 1.0f}, {&fasterButton, 1.0f}},
-               gap);
+    lengthCaption.setBounds({});
+    tempoCaption.setBounds({});
+    layRow(typeRow2, {{&shorterButton, 1.0f}, {&barsBox, 1.6f}, {&longerButton, 1.0f}, {&slowerButton, 1.0f},
+                      {&speedBox, 1.4f}, {&fasterButton, 1.0f}},
+           gap);
     layRow(typeRow3, {{nullptr, 1.0f}, {&forwardButton, 1.0f}, {&reverseButton, 1.0f}, {&seedCaption, 0.7f},
                       {&seedLabel, 2.0f}, {&newSeedButton, 1.1f}},
            gap);
