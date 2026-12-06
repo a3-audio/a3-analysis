@@ -161,7 +161,7 @@ TEST_F (A3mkvStemReaderTest, ReadingZeroSamplesIsFine)
 	EXPECT_EQ (readAll (*reader, 0, 100), direct (1, 0, 100));
 }
 
-TEST_F (A3mkvStemReaderTest, MoreDestChannelsAreZeroFilledLikeNiStems)
+TEST_F (A3mkvStemReaderTest, MoreDestChannelsAreZeroFilled)
 {
 	auto reader = A3mkvStemReader::open (file, 0);
 	ASSERT_NE (reader, nullptr);

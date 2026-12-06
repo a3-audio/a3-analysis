@@ -4,7 +4,7 @@
 
 #include <string>
 
-// SHA-256 from libavutil (av_sha), which a3-analysis links for its NI stem reader anyway: the
+// SHA-256 from libavutil (av_sha), which a3-analysis links for the .a3mkv reader anyway: the
 // prepared events' seeds (eventrules::prepareShots) without a hash of our own.
 namespace digest
 {

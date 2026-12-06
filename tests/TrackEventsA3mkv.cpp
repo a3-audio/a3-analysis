@@ -587,7 +587,7 @@ TEST_F (TrackEventsA3mkv, MemoryCueBecomesTheCuePoint)
 //==============================================================================
 // A v1 events file (no uuid) under the sidecar's name: the old StemDeck events
 // of the same stems, adopted by the .a3mkv built from them -- unless another
-// set in the folder (an NI Stems file, a loose stem) maps to the same name.
+// set in the folder (a loose stem) maps to the same name.
 
 namespace
 {
@@ -628,53 +628,53 @@ TEST_F (TrackEventsA3mkv, V1SidecarIsAdoptedAndKeepsTheFilePositions)
 	EXPECT_EQ (countOf (*after.events, a3t::EventType::shot), 2);
 }
 
-// Order A: the NI set's events file was there first.
-TEST_F (TrackEventsA3mkv, V1FileOfANiSiblingIsNeitherAppliedNorWritten)
+// Order A: the loose set's events file was there first.
+TEST_F (TrackEventsA3mkv, V1FileOfALooseSiblingIsNeitherAppliedNorWritten)
 {
 	const auto file = track ({ shot (0, 8.0), setpos (1, 16.0, -45.0, 20.0) });
-	const auto ni = temp.dir.getChildFile ("Song.stem.mp4");
-	ni.replaceWithText ("audio");
-	ASSERT_EQ (stemevents::fileFor (ni), a3t::sidecarFileFor (file)) << "the collision this guards against";
-	ASSERT_TRUE (stemevents::save (stemevents::fileFor (ni), v1List ({ press (2, 32.0) })));
-	const auto niBefore = bytesOf (stemevents::fileFor (ni));
+	const auto loose = temp.dir.getChildFile ("Song.flac");
+	loose.replaceWithText ("audio");
+	ASSERT_EQ (stemevents::fileFor (loose), a3t::sidecarFileFor (file)) << "the collision this guards against";
+	ASSERT_TRUE (stemevents::save (stemevents::fileFor (loose), v1List ({ press (2, 32.0) })));
+	const auto looseBefore = bytesOf (stemevents::fileFor (loose));
 
 	events.load (file);
 	ASSERT_EQ (events.list().events().size(), 1u);
-	EXPECT_EQ (events.list().events()[0].stem, 0) << "the NI set's events are not this track's";
+	EXPECT_EQ (events.list().events()[0].stem, 0) << "the loose set's events are not this track's";
 	EXPECT_EQ (events.positions().size(), 1u);
 	ASSERT_TRUE (events.note (true).has_value());
-	EXPECT_TRUE (events.note (true)->contains ("Song.stem.mp4")) << *events.note (true);
+	EXPECT_TRUE (events.note (true)->contains ("Song.flac")) << *events.note (true);
 
 	recordAndFlush (press (3, 40.0));
-	EXPECT_EQ (bytesOf (stemevents::fileFor (ni)), niBefore);
+	EXPECT_EQ (bytesOf (stemevents::fileFor (loose)), looseBefore);
 
-	NoMotion niMotion;
-	TrackEvents niEvents { niMotion.sink() };
-	niEvents.load (ni);
-	EXPECT_EQ (niEvents.status(), stemevents::Status::ok) << "the NI set still owns and edits its file";
-	niEvents.setRecording (true);
-	ASSERT_EQ (niEvents.record (press (1, 4.0), 0.0), TrackEvents::Record::added);
-	niEvents.flush();
-	EXPECT_EQ (stemevents::load (stemevents::fileFor (ni)).list.events().size(), 2u);
+	NoMotion looseMotion;
+	TrackEvents looseEvents { looseMotion.sink() };
+	looseEvents.load (loose);
+	EXPECT_EQ (looseEvents.status(), stemevents::Status::ok) << "the loose set still owns and edits its file";
+	looseEvents.setRecording (true);
+	ASSERT_EQ (looseEvents.record (press (1, 4.0), 0.0), TrackEvents::Record::added);
+	looseEvents.flush();
+	EXPECT_EQ (stemevents::load (stemevents::fileFor (loose)).list.events().size(), 2u);
 }
 
-// Order B: the .a3mkv wrote its sidecar before the NI set came into the folder.
-TEST_F (TrackEventsA3mkv, AnA3mkvSidecarIsNeverOverwrittenByANiSibling)
+// Order B: the .a3mkv wrote its sidecar before the loose set came into the folder.
+TEST_F (TrackEventsA3mkv, AnA3mkvSidecarIsNeverOverwrittenByALooseSibling)
 {
 	const auto file = track ({ shot (0, 8.0) });
 	events.load (file);
 	recordAndFlush (press (1, 16.0));
 	const auto sidecarBefore = bytesOf (a3t::sidecarFileFor (file));
 
-	const auto ni = temp.dir.getChildFile ("Song.stem.mp4");
-	ni.replaceWithText ("audio");
-	NoMotion niMotion;
-	TrackEvents niEvents { niMotion.sink() };
-	niEvents.load (ni);
-	EXPECT_EQ (niEvents.status(), stemevents::Status::newer) << "the NI set plays plain";
-	niEvents.setRecording (true);
-	niEvents.record (press (2, 4.0), 0.0);
-	niEvents.flush();
+	const auto loose = temp.dir.getChildFile ("Song.flac");
+	loose.replaceWithText ("audio");
+	NoMotion looseMotion;
+	TrackEvents looseEvents { looseMotion.sink() };
+	looseEvents.load (loose);
+	EXPECT_EQ (looseEvents.status(), stemevents::Status::newer) << "the loose set plays plain";
+	looseEvents.setRecording (true);
+	looseEvents.record (press (2, 4.0), 0.0);
+	looseEvents.flush();
 	EXPECT_EQ (bytesOf (a3t::sidecarFileFor (file)), sidecarBefore);
 
 	events.load (file);
@@ -685,10 +685,10 @@ TEST_F (TrackEventsA3mkv, AnA3mkvSidecarIsNeverOverwrittenByANiSibling)
 
 // The source track beside the prepared file is the normal case: with no events
 // file on disk there is nothing to collide with, and the .a3mkv starts its v2
-// sidecar (an NI set of that name then reads it as newer and plays plain).
+// sidecar (a loose set of that name then reads it as newer and plays plain).
 TEST_F (TrackEventsA3mkv, SourceTrackBesideTheA3mkvDoesNotBlockTheFirstSidecar)
 {
-	for (const auto* siblingName : { "Song.mp3", "Song.flac", "Song.stem.mp4" })
+	for (const auto* siblingName : { "Song.mp3", "Song.flac" })
 	{
 		TempDir dir;
 		const auto file = makeA3mkv (dir, "Song.a3mkv", {}, 0.2);
@@ -712,14 +712,14 @@ TEST_F (TrackEventsA3mkv, SourceTrackBesideTheA3mkvDoesNotBlockTheFirstSidecar)
 TEST_F (TrackEventsA3mkv, AV1FileOfASiblingWrittenAfterTheLoadIsNotOverwritten)
 {
 	const auto file = track ({ shot (0, 8.0) });
-	const auto ni = temp.dir.getChildFile ("Song.stem.mp4");
-	ni.replaceWithText ("audio");
+	const auto loose = temp.dir.getChildFile ("Song.flac");
+	loose.replaceWithText ("audio");
 	events.load (file);
 
-	ASSERT_TRUE (stemevents::save (stemevents::fileFor (ni), v1List ({ press (2, 32.0) })));
-	const auto niBefore = bytesOf (stemevents::fileFor (ni));
+	ASSERT_TRUE (stemevents::save (stemevents::fileFor (loose), v1List ({ press (2, 32.0) })));
+	const auto looseBefore = bytesOf (stemevents::fileFor (loose));
 	recordAndFlush (press (1, 16.0));
-	EXPECT_EQ (bytesOf (stemevents::fileFor (ni)), niBefore);
+	EXPECT_EQ (bytesOf (stemevents::fileFor (loose)), looseBefore);
 	ASSERT_TRUE (events.note (true).has_value()) << "not saved";
 }
 

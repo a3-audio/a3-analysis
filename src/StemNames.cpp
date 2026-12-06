@@ -57,7 +57,7 @@ bool splitStemName (const std::string& baseName, std::string& prefix, std::strin
 
 std::string stemFileName (const std::string& track, int stem, const std::string& extension)
 {
-	// Demucs' own order, and NI Stems' -- the one DJs know: bus 1 drums.
+	// Demucs' own order -- the one DJs know: bus 1 drums.
 	static const std::array<const char*, 4> names { "drums", "bass", "other", "vocals" };
 	return track + " - " + std::to_string (stem + 1) + " - " + names[(size_t) stem] + "." + extension;
 }

@@ -33,9 +33,6 @@ add_executable(a3-analysis-tests
     LibraryGrids.cpp
     LibraryPath.cpp
     MotionLite.cpp
-    NiStemInfo.cpp
-    NiStemReader.cpp
-    NiStems.cpp
     PathRecorder.cpp
     PlaylistM3u.cpp
     PositionEvents.cpp

@@ -151,8 +151,6 @@ TEST_F (TheCacheFile, ItSitsBesideTheEventsFileWithItsName)
 {
 	EXPECT_EQ (temp.dir.getChildFile ("A - 1 - low.a3analysis.json"),
 			   stemlevels::fileFor (temp.dir.getChildFile ("A - 1 - low.flac")));
-	EXPECT_EQ (temp.dir.getChildFile ("Song.a3analysis.json"),
-			   stemlevels::fileFor (temp.dir.getChildFile ("Song.stem.mp4")));
 	EXPECT_EQ (temp.dir.getChildFile ("Track.a3analysis.json"),
 			   stemlevels::fileFor (temp.dir.getChildFile ("Track.a3mkv")));
 }

@@ -488,7 +488,6 @@ TEST (PrepareSet, TheStagesAreAnnouncedInOrder)
 TEST (PrepareSet, TheSeedsAreNamedAfterTheFirstStemFile)
 {
 	EXPECT_EQ ("Song - 1 - drums", prepareevents::seedNameFor (juce::File ("/x/Song - 1 - drums.wav")));
-	EXPECT_EQ ("Song", prepareevents::seedNameFor (juce::File ("/x/Song.stem.mp4")));
 	EXPECT_EQ ("track - 1 - low", prepareevents::seedNameFor (juce::File ("/tmp/a/track - 1 - low.flac")));   // A³ Tunes (D6)
 
 	Library lib;

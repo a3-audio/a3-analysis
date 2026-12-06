@@ -2,9 +2,7 @@
 #include "LibraryPath.h"
 #include "StemNames.h"
 #include "A3mkvInfo.h"
-#include "NiStemInfo.h"
 #include "StemReader.h"
-#include "NiStems.h"
 #include <map>
 
 namespace
@@ -27,7 +25,7 @@ namespace
 			&& isIgnoredLibraryFolder (fileFolder.getRelativePathFrom (library).replaceCharacter ('\\', '/').toStdString());
 	}
 
-	// From the first slot's header; an NI set's from its first stem's track.
+	// From the first slot's header.
 	void readLength (StemSet& set, juce::AudioFormatManager& formats)
 	{
 		for (int slot = 0; slot < StemSet::numStems; ++slot)
@@ -37,28 +35,6 @@ namespace
 					set.lengthSeconds = (double) reader->lengthInSamples / reader->sampleRate;
 				return;
 			}
-	}
-
-	// One set per NI Stems file; names from NI's metadata, else StemDeck's own.
-	void addNiStemSets (std::vector<StemSet>& sets, const juce::File& library, juce::AudioFormatManager& formats)
-	{
-		const std::array<juce::String, StemSet::numStems> defaultNames { "drums", "bass", "other", "vocals" };
-		for (const auto& entry : juce::RangedDirectoryIterator (library, true, "*.mp4;*.MP4;*.Mp4;*.mP4", juce::File::findFiles))
-		{
-			const auto file = entry.getFile();
-			if (! isNiStemFileName (file.getFileName().toStdString()) || inIgnoredFolder (file, library))
-				continue;
-
-			const auto info = readNiStemFileInfo (file);
-			StemSet set;
-			set.niStems = true;
-			set.name = info.setName;
-			set.files.fill (file);
-			set.stemNames = info.stems ? info.stems->names : defaultNames;
-			placeInLibrary (set, file.getParentDirectory(), library);
-			readLength (set, formats);
-			sets.push_back (std::move (set));
-		}
 	}
 
 	// One set per five-track .a3mkv. A damaged or newer one is listed too (it
@@ -132,7 +108,6 @@ std::vector<StemSet> StemSet::scanFolder (const juce::File& folder, juce::AudioF
 		}
 	}
 
-	addNiStemSets (sets, folder, formats);
 	addA3mkvSets (sets, folder);
 
 	std::sort (sets.begin(), sets.end(), [] (const StemSet& a, const StemSet& b)

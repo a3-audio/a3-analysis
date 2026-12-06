@@ -12,8 +12,7 @@ namespace stemevents
 	constexpr int fileVersion = 1;
 
 	// "<set's name>.a3events.json" next to the first stem file. The name drops
-	// the stem file's extension; for an NI Stems file that is the whole
-	// ".stem.mp4", so "Song.stem.mp4" gives "Song.a3events.json".
+	// the stem file's extension.
 	juce::File fileFor (const juce::File& firstStemFile);
 
 	enum class Status { none, ok, damaged, newer };
