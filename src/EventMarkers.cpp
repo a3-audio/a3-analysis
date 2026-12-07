@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <numeric>
 
@@ -218,6 +219,88 @@ namespace eventmarkers
 		const auto thick = shotHeightOf (window.height) * lengthShare * (style == Style::bar ? lengthBarShare : 1.0f);
 		const auto h = std::max (thick, lengthMinHeight);
 		return Rect { left, bandTop (bandOf (marker.kind), marker.stem, h, window.height), right - left, h };
+	}
+
+	namespace
+	{
+		// Rows of a lane for the strip's blocks: the top of each, as a share of the lane. Three rows of
+		// blockHeightShare with a hairline between.
+		constexpr float rowTop[] = { 0.01f, 0.34f, 0.67f };   // pos, shot, width
+
+		int rowOf (Kind kind)
+		{
+			switch (bandOf (kind))
+			{
+				case Band::top: return 0;
+				case Band::middle: return 1;
+				case Band::bottom: return 2;
+			}
+			return 1;
+		}
+	}
+
+	std::optional<Rect> blockRect (const Marker& marker, double startSeconds, double endSeconds, const Window& window)
+	{
+		const auto laneHeight = laneHeightOf (window.height);
+		const auto h = laneHeight * blockHeightShare;
+		const auto y = laneTopOf (marker.stem, window.height) + laneHeight * rowTop[rowOf (marker.kind)];
+		const auto start = xOf (window, startSeconds);
+		const auto end = xOf (window, endSeconds);
+		const auto isTick = ! (end > start);
+		const auto right = isTick ? start + std::max (h * tickShare, tickMinWidth) : end;
+		const auto left = std::max (0.0f, start);
+		const auto clippedRight = std::min (window.width, right);
+		if (clippedRight <= left)
+			return std::nullopt;
+		return Rect { left, y, clippedRight - left, h };
+	}
+
+	int hitBlock (const std::vector<Marker>& markers, const std::vector<double>& startSeconds,
+				  const std::vector<double>& endSeconds, float x, float y, const Window& window)
+	{
+		const auto count = std::min ({ markers.size(), startSeconds.size(), endSeconds.size() });
+		const auto slack = laneHeightOf (window.height) * 0.05f;
+		auto best = -1;
+		auto bestWidth = std::numeric_limits<float>::infinity();
+		for (size_t i = 0; i < count; ++i)
+		{
+			const auto rect = blockRect (markers[i], startSeconds[i], endSeconds[i], window);
+			if (! rect)
+				continue;
+			const auto isTick = ! (endSeconds[i] > startSeconds[i]);
+			const auto reach = isTick ? slack : 0.0f;
+			if (x < rect->x - reach || x > rect->x + rect->w + reach || y < rect->y || y > rect->y + rect->h)
+				continue;
+			if (rect->w < bestWidth)
+			{
+				best = (int) i;
+				bestWidth = rect->w;
+			}
+		}
+		return best;
+	}
+
+	const char* kindName (Kind kind)
+	{
+		static constexpr const char* names[glyphCount] = { "ORBIT", "ORBIT", "CROSS", "RISE", "SCAT",
+														   "POS SET", "POS RESET", "WIDTH SET", "WIDTH RESET" };
+		return names[std::clamp (glyphIndex (kind), 0, glyphCount - 1)];
+	}
+
+	std::string chipText (Kind kind, double bars)
+	{
+		auto text = std::string (glyphFor (kind)) + " " + kindName (kind);
+		if (! (bars > 0.0) || ! std::isfinite (bars))
+			return text;
+		// Whole bars as "4", else one decimal ("0.5"); "1 bar", otherwise "bars".
+		const auto whole = std::fabs (bars - std::round (bars)) < 0.05;
+		char number[32];
+		if (whole)
+			std::snprintf (number, sizeof number, "%d", (int) std::lround (bars));
+		else
+			std::snprintf (number, sizeof number, "%.1f", bars);
+		const auto one = whole && std::lround (bars) == 1;
+		return text + " \xC2\xB7 " + number + (one ? " bar" : " bars");
 	}
 
 	namespace
