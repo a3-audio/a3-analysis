@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <vector>
 
 // Every event kind as a marker on a waveform: the shots (StemEvents.h) and an .a3mkv's
@@ -114,6 +115,33 @@ namespace eventmarkers
 	// the window; none if empty or out of view. A view fills it translucent, under the marker.
 	std::optional<Rect> lengthRect (const Marker&, double startSeconds, double endSeconds, const Window&,
 									Style = Style::block);
+
+	// A³ Tunes' strip look (2026-12-07, after the mockup): an event is a thin block whose left edge
+	// is its start and whose width is its length, with a chip of text in it. StemDeck keeps the
+	// centred blocks above; nothing here changes what the deck draws.
+	//
+	// A block is this share of its lane tall (a third, so the waveform reads between the blocks).
+	constexpr float blockHeightShare = 0.32f;
+	// A block with no length is a tick: this share of the block's height wide, at least this many pixels.
+	constexpr float tickShare = 0.25f, tickMinWidth = 2.0f;
+
+	// The block of the run from `startSeconds` to `endSeconds`, in its stem's lane: a shot, a pos
+	// and a width run each in a row of their own (top: pos, middle: shot, bottom: width), so runs
+	// of different kinds that overlap in time do not hide each other. Cut at the window; none when
+	// wholly outside. An end at or before the start is a tick at the start.
+	std::optional<Rect> blockRect (const Marker&, double startSeconds, double endSeconds, const Window&);
+
+	// The block under (x, y), -1 if none; startSeconds[i] / endSeconds[i] are marker i's run. Where
+	// blocks overlap, the shorter one (drawn on top) wins, then the earlier entry. A tick's reach
+	// is widened by a fingertip's share of the lane so it can be hit.
+	int hitBlock (const std::vector<Marker>& markers, const std::vector<double>& startSeconds,
+				  const std::vector<double>& endSeconds, float x, float y, const Window&);
+
+	// The kind's name for a chip, from one table ("ORBIT" for both directions: the glyph says which).
+	const char* kindName (Kind);
+	// The chip's text (UTF-8): glyph, name, length. "> ORBIT \xC2\xB7 4 bars"; no length part for
+	// `bars` <= 0 or not finite (a reset, or a run without an end that has no bar count).
+	std::string chipText (Kind, double bars);
 
 	// The marker nearest to (x, y) within a fingertip; -1 if none. Only markers in
 	// the window count; seconds[i] is the time of events[i] (markers[i]) on the track.

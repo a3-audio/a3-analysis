@@ -593,3 +593,102 @@ TEST (EventMarkerHits, StressWith512x3Markers)
 	std::printf ("[ hitMarkerAny ] %zu hits over %zu markers: %.2f ms\n", markers.size(), markers.size(), ms);
 	EXPECT_LT (ms, 500.0);
 }
+
+// A³ Tunes' strip draws an event as a thin block: its left edge at the event's start, its width the
+// event's length (the mockup, 2026-12-06). The deck keeps its centred blocks; these are separate calls.
+TEST (EventMarkersStrip, BlockWidthIsTheEventsLength)
+{
+	const auto block = eventmarkers::blockRect (markerOf (Kind::orbitFwd), 44.0, 48.0, window);
+	ASSERT_TRUE (block);
+	EXPECT_NEAR (block->x, 160.0f, 0.01f) << "the left edge is the event's start";
+	EXPECT_NEAR (block->w, 160.0f, 0.01f);
+	const auto twice = eventmarkers::blockRect (markerOf (Kind::orbitFwd), 44.0, 52.0, window);
+	EXPECT_NEAR (twice->w, block->w * 2.0f, 0.01f) << "width is proportional to the length in seconds";
+}
+
+TEST (EventMarkersStrip, BlockIsThinAndStaysInItsLane)
+{
+	const auto top = lane * 1.0f, bottom = lane * 2.0f;   // stem 1
+	float lastBottom = top;
+	for (const auto kind : { Kind::posSet, Kind::orbitFwd, Kind::widthSet })
+	{
+		const auto block = eventmarkers::blockRect (markerOf (kind), 44.0, 48.0, window);
+		ASSERT_TRUE (block);
+		EXPECT_LE (block->h, lane * eventmarkers::blockHeightShare + 0.001f);
+		EXPECT_GE (block->h, lane * 0.25f) << "not thinner than a quarter of the lane: the chip must fit";
+		EXPECT_GE (block->y, top);
+		EXPECT_LE (block->y + block->h, bottom) << "no kind reaches into the neighbouring lane";
+		EXPECT_GE (block->y, lastBottom) << "pos, shot and width stack in their own rows, so overlapping runs do not hide each other";
+		lastBottom = block->y + block->h;
+	}
+	EXPECT_LE (eventmarkers::blockHeightShare, 0.5f);
+}
+
+TEST (EventMarkersStrip, AShotWithoutLengthIsAShortTick)
+{
+	const auto tick = eventmarkers::blockRect (markerOf (Kind::posReset), 44.0, 44.0, window);
+	const auto block = eventmarkers::blockRect (markerOf (Kind::posSet), 44.0, 48.0, window);
+	ASSERT_TRUE (tick && block);
+	EXPECT_NEAR (tick->x, 160.0f, 0.01f);
+	EXPECT_GE (tick->w, 2.0f) << "visible";
+	EXPECT_LT (tick->w, tick->h) << "narrower than tall: a tick, not a block";
+	EXPECT_FLOAT_EQ (tick->h, block->h);
+}
+
+TEST (EventMarkersStrip, BlockIsCutAtTheWindowAndNoneOutsideIt)
+{
+	const auto cut = eventmarkers::blockRect (markerOf (Kind::posSet), 30.0, 100.0, window);
+	ASSERT_TRUE (cut);
+	EXPECT_NEAR (cut->x, 0.0f, 0.01f);
+	EXPECT_NEAR (cut->x + cut->w, width, 0.01f);
+	EXPECT_FALSE (eventmarkers::blockRect (markerOf (Kind::posSet), 10.0, 30.0, window));
+	EXPECT_FALSE (eventmarkers::blockRect (markerOf (Kind::posSet), 70.0, 80.0, window));
+	EXPECT_FALSE (eventmarkers::blockRect (markerOf (Kind::posReset), 30.0, 30.0, window)) << "a tick before the window";
+}
+
+TEST (EventMarkersStrip, ChipTextIsGlyphNameAndBars)
+{
+	EXPECT_EQ (eventmarkers::chipText (Kind::orbitFwd, 4.0), "> ORBIT \xC2\xB7 4 bars");
+	EXPECT_EQ (eventmarkers::chipText (Kind::orbitRev, 1.0), "< ORBIT \xC2\xB7 1 bar");
+	EXPECT_EQ (eventmarkers::chipText (Kind::posSet, 12.0), "P POS SET \xC2\xB7 12 bars");
+	EXPECT_EQ (eventmarkers::chipText (Kind::rise, 0.5), "R RISE \xC2\xB7 0.5 bars");
+	EXPECT_EQ (eventmarkers::chipText (Kind::posReset, 0.0), "P- POS RESET") << "a reset has no length";
+	EXPECT_EQ (eventmarkers::chipText (Kind::cross, std::numeric_limits<double>::quiet_NaN()), "C CROSS");
+}
+
+TEST (EventMarkersStrip, EveryKindHasOneName)
+{
+	EXPECT_STREQ (eventmarkers::kindName (Kind::orbitFwd), eventmarkers::kindName (Kind::orbitRev)) << "the direction is the glyph's";
+	for (int i = 0; i < eventmarkers::glyphCount; ++i)
+	{
+		EXPECT_GT (std::string (eventmarkers::kindName ((Kind) i)).size(), 0u);
+		for (int j = 0; j < i; ++j)
+			if (i != 1)   // orbitRev shares orbitFwd's name
+				EXPECT_STRNE (eventmarkers::kindName ((Kind) i), eventmarkers::kindName ((Kind) j));
+	}
+}
+
+TEST (EventMarkersStrip, HitBlockFindsTheBlockUnderThePoint)
+{
+	std::vector<Marker> markers { markerOf (Kind::orbitFwd), markerOf (Kind::posSet), markerOf (Kind::posReset) };
+	const std::vector<double> start { 44.0, 44.0, 55.0 }, end { 48.0, 52.0, 55.0 };
+	const auto posBlock = eventmarkers::blockRect (markers[1], 44.0, 52.0, window);
+	const auto shotBlock = eventmarkers::blockRect (markers[0], 44.0, 48.0, window);
+	const auto tick = eventmarkers::blockRect (markers[2], 55.0, 55.0, window);
+	const auto at = [&] (const eventmarkers::Rect& r) { return std::pair { r.x + r.w * 0.5f, r.y + r.h * 0.5f }; };
+	const auto [sx, sy] = at (*shotBlock);
+	EXPECT_EQ (eventmarkers::hitBlock (markers, start, end, sx, sy, window), 0);
+	const auto [px, py] = at (*posBlock);
+	EXPECT_EQ (eventmarkers::hitBlock (markers, start, end, px, py, window), 1);
+	EXPECT_EQ (eventmarkers::hitBlock (markers, start, end, tick->x + 1.0f, tick->y + tick->h * 0.5f, window), 2);
+	EXPECT_EQ (eventmarkers::hitBlock (markers, start, end, 700.0f, sy, window), -1);
+	EXPECT_EQ (eventmarkers::hitBlock (markers, start, end, sx, 2.0f, window), -1) << "another lane";
+}
+
+TEST (EventMarkersStrip, ShorterBlockWinsWhereTwoOverlap)
+{
+	std::vector<Marker> markers { markerOf (Kind::orbitFwd), markerOf (Kind::orbitFwd) };
+	const std::vector<double> start { 44.0, 46.0 }, end { 60.0, 48.0 };
+	const auto inner = eventmarkers::blockRect (markers[1], 46.0, 48.0, window);
+	EXPECT_EQ (eventmarkers::hitBlock (markers, start, end, inner->x + 5.0f, inner->y + inner->h * 0.5f, window), 1);
+}
