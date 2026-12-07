@@ -704,3 +704,117 @@ TEST (EventMarkersStrip, ShorterBlockWinsWhereTwoOverlap)
 	const auto inner = eventmarkers::blockRect (markers[1], 46.0, 48.0, window);
 	EXPECT_EQ (eventmarkers::hitBlock (markers, start, end, inner->x + 5.0f, inner->y + inner->h * 0.5f, window), 1);
 }
+
+// Chip thinning: where blocks overlap in one row, only the block on top shows its chip and NOW tag.
+namespace
+{
+	eventmarkers::ChipSlot slot (float x, float w, float y, float chipWidth, float tagWidth = 0.0f)
+	{
+		return { { x, y, w, 20.0f }, chipWidth, tagWidth };
+	}
+}
+
+TEST (EventMarkersChips, ABlockAloneKeepsItsChipAndTag)
+{
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 200.0f, 50.0f, 80.0f, 40.0f) });
+	ASSERT_EQ (shown.size(), 1u);
+	EXPECT_TRUE (shown[0].chip);
+	EXPECT_TRUE (shown[0].tag);
+	EXPECT_TRUE (eventmarkers::visibleChips ({}).empty());
+}
+
+TEST (EventMarkersChips, ABlockDrawnLaterOverTheChipHidesIt)
+{
+	// the long one first, the shorter one on top, starting inside the long one's chip
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 200.0f, 50.0f, 80.0f), slot (40.0f, 60.0f, 50.0f, 50.0f) });
+	EXPECT_FALSE (shown[0].chip) << "covered by the block on top";
+	EXPECT_TRUE (shown[1].chip);
+}
+
+TEST (EventMarkersChips, AChipBeyondTheCoveringBlockStays)
+{
+	// the second block starts after the first one's chip ended
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 200.0f, 50.0f, 80.0f), slot (120.0f, 60.0f, 50.0f, 50.0f) });
+	EXPECT_TRUE (shown[0].chip);
+	EXPECT_TRUE (shown[1].chip);
+}
+
+TEST (EventMarkersChips, TheBlockDrawnFirstDoesNotCoverTheOneOnTop)
+{
+	const auto shown = eventmarkers::visibleChips ({ slot (40.0f, 60.0f, 50.0f, 50.0f), slot (10.0f, 200.0f, 50.0f, 80.0f) });
+	EXPECT_TRUE (shown[1].chip) << "the later-drawn block is on top, its chip stays";
+	EXPECT_FALSE (shown[0].chip);
+}
+
+TEST (EventMarkersChips, TheNowTagOfACoveredBlockGoesToo)
+{
+	// identical runs on top of each other (the stems 3/4 picture): one NOW, one chip
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 200.0f, 50.0f, 80.0f, 40.0f), slot (10.0f, 200.0f, 50.0f, 80.0f, 40.0f) });
+	EXPECT_FALSE (shown[0].chip);
+	EXPECT_FALSE (shown[0].tag);
+	EXPECT_TRUE (shown[1].chip);
+	EXPECT_TRUE (shown[1].tag);
+}
+
+TEST (EventMarkersChips, ABlockOverOnlyTheTagHidesTheTagNotTheChip)
+{
+	// first block: chip at 10..90, tag at 170..210; the second sits over 150..260
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 200.0f, 50.0f, 80.0f, 40.0f), slot (150.0f, 110.0f, 50.0f, 0.0f) });
+	EXPECT_TRUE (shown[0].chip);
+	EXPECT_FALSE (shown[0].tag);
+}
+
+TEST (EventMarkersChips, OtherRowsAndLanesDoNotInteract)
+{
+	const auto shown = eventmarkers::visibleChips (
+		{ slot (10.0f, 200.0f, 50.0f, 80.0f), slot (10.0f, 200.0f, 90.0f, 80.0f), slot (10.0f, 200.0f, 250.0f, 80.0f) });
+	for (const auto& s : shown)
+		EXPECT_TRUE (s.chip);
+}
+
+TEST (EventMarkersChips, ATickOnTopHidesNothing)
+{
+	// a tick (narrower than tall) is only a mark; the chip under it is not worth dropping
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 200.0f, 50.0f, 80.0f), slot (30.0f, 3.0f, 50.0f, 0.0f) });
+	EXPECT_TRUE (shown[0].chip);
+}
+
+TEST (EventMarkersChips, NoTwoVisibleChipsOrTagsOverlapInARow)
+{
+	// a dense, deterministic pile in two rows: every visible chip extent is clear of every other in its row
+	std::vector<eventmarkers::ChipSlot> slots;
+	for (int i = 0; i < 60; ++i)
+		slots.push_back (slot ((float) ((i * 37) % 400), 30.0f + (float) ((i * 53) % 150), i % 2 == 0 ? 50.0f : 90.0f,
+							   60.0f + (float) (i % 5) * 10.0f, i % 3 == 0 ? 30.0f : 0.0f));
+	for (auto& s : slots)
+	{
+		s.chipWidth = std::min (s.chipWidth, s.block.w);
+		s.tagWidth = std::min (s.tagWidth, s.block.w);
+	}
+	const auto shown = eventmarkers::visibleChips (slots);
+	ASSERT_EQ (shown.size(), slots.size());
+	size_t chips = 0;
+	for (size_t i = 0; i < slots.size(); ++i)
+	{
+		chips += shown[i].chip ? 1 : 0;
+		for (size_t j = i + 1; j < slots.size(); ++j)
+		{
+			if (slots[i].block.y != slots[j].block.y)
+				continue;
+			if (shown[i].chip && shown[j].chip)
+				EXPECT_FALSE (slots[i].block.x < slots[j].block.x + slots[j].chipWidth
+							  && slots[j].block.x < slots[i].block.x + slots[i].chipWidth) << i << " vs " << j;
+			if (shown[i].tag && shown[j].tag)
+				EXPECT_FALSE (slots[i].block.x + slots[i].block.w - slots[i].tagWidth < slots[j].block.x + slots[j].block.w
+							  && slots[j].block.x + slots[j].block.w - slots[j].tagWidth < slots[i].block.x + slots[i].block.w) << i << " vs " << j;
+		}
+	}
+	EXPECT_GT (chips, 0u) << "the pile is thinned, not wiped";
+}
+
+TEST (EventMarkersChips, ZeroWidthChipsNeverCollide)
+{
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 200.0f, 50.0f, 0.0f), slot (20.0f, 50.0f, 50.0f, 40.0f) });
+	EXPECT_FALSE (shown[0].chip) << "nothing to draw";
+	EXPECT_TRUE (shown[1].chip);
+}

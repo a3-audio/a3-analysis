@@ -281,6 +281,67 @@ namespace eventmarkers
 		return best;
 	}
 
+	namespace
+	{
+		struct Span { float from, to; };
+
+		bool sameRow (const Rect& a, const Rect& b) { return std::fabs (a.y - b.y) < 0.5f; }
+		bool overlap (const Span& a, const Span& b) { return a.from < b.to && b.from < a.to; }
+		bool isTick (const Rect& block) { return block.w < block.h; }
+
+		Span chipSpan (const ChipSlot& slot) { return { slot.block.x, slot.block.x + slot.chipWidth }; }
+		Span tagSpan (const ChipSlot& slot)
+		{
+			const auto right = slot.block.x + slot.block.w;
+			return { right - slot.tagWidth, right };
+		}
+
+		bool coveredByLater (const std::vector<ChipSlot>& slots, size_t index, const Span& span)
+		{
+			for (auto later = index + 1; later < slots.size(); ++later)
+			{
+				const auto& block = slots[later].block;
+				if (sameRow (slots[index].block, block) && ! isTick (block) && overlap (span, { block.x, block.x + block.w }))
+					return true;
+			}
+			return false;
+		}
+
+		// Left to right, a span that overlaps one already kept is dropped; `shown` is cleared for it.
+		template <typename SpanOf, typename Flag>
+		void dropOverlaps (const std::vector<ChipSlot>& slots, std::vector<ChipVisibility>& shown, SpanOf spanOf, Flag flag)
+		{
+			std::vector<size_t> order;
+			for (size_t i = 0; i < slots.size(); ++i)
+				if (flag (shown[i]))
+					order.push_back (i);
+			std::stable_sort (order.begin(), order.end(),
+							  [&] (size_t a, size_t b) { return spanOf (slots[a]).from < spanOf (slots[b]).from; });
+			for (size_t k = 0; k < order.size(); ++k)
+				for (size_t m = 0; m < k; ++m)
+					if (flag (shown[order[m]]) && sameRow (slots[order[k]].block, slots[order[m]].block)
+						&& overlap (spanOf (slots[order[k]]), spanOf (slots[order[m]])))
+					{
+						flag (shown[order[k]]) = false;
+						break;
+					}
+		}
+	}
+
+	std::vector<ChipVisibility> visibleChips (const std::vector<ChipSlot>& inDrawOrder)
+	{
+		std::vector<ChipVisibility> shown (inDrawOrder.size());
+		for (size_t i = 0; i < inDrawOrder.size(); ++i)
+		{
+			const auto& slot = inDrawOrder[i];
+			shown[i].chip = slot.chipWidth > 0.0f && ! coveredByLater (inDrawOrder, i, chipSpan (slot));
+			shown[i].tag = slot.tagWidth > 0.0f && ! coveredByLater (inDrawOrder, i, tagSpan (slot));
+		}
+		dropOverlaps (inDrawOrder, shown, chipSpan, [] (ChipVisibility& v) -> bool& { return v.chip; });
+		dropOverlaps (inDrawOrder, shown, tagSpan, [] (ChipVisibility& v) -> bool& { return v.tag; });
+		return shown;
+	}
+
 	const char* kindName (Kind kind)
 	{
 		static constexpr const char* names[glyphCount] = { "ORBIT", "ORBIT", "CROSS", "RISE", "SCAT",

@@ -143,6 +143,27 @@ namespace eventmarkers
 	// `bars` <= 0 or not finite (a reset, or a run without an end that has no bar count).
 	std::string chipText (Kind, double bars);
 
+	// Which chips and NOW tags of overlapping blocks may be drawn (A³ Tunes' strip, 2026-12-07). `chipWidth` is
+	// how far a block's chip reaches from its left edge (0: it draws none), `tagWidth` how far its NOW tag
+	// reaches in from its right edge (0: none). The slots come in draw order, the last lies on top.
+	struct ChipSlot
+	{
+		Rect block;
+		float chipWidth = 0.0f;
+		float tagWidth = 0.0f;
+	};
+	struct ChipVisibility
+	{
+		bool chip = false;
+		bool tag = false;
+	};
+
+	// Per slot, same order. In one row of one lane (same y) a chip or tag is dropped when a block drawn after it
+	// (a tick does not count: it has no body) overlaps its extent, so the topmost block speaks and the covered ones
+	// stay quiet. A last sweep, left to right, drops the later one of any two chips (or tags) that would still overlap.
+	// Different rows never interact.
+	std::vector<ChipVisibility> visibleChips (const std::vector<ChipSlot>& inDrawOrder);
+
 	// The marker nearest to (x, y) within a fingertip; -1 if none. Only markers in
 	// the window count; seconds[i] is the time of events[i] (markers[i]) on the track.
 	// Shots only: a pos or width marker is never hit (the deck selects shots).
