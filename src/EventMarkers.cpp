@@ -307,6 +307,33 @@ namespace eventmarkers
 			return false;
 		}
 
+		bool strictlyInside (float x, const Span& span) { return x > span.from + 0.5f && x < span.to - 0.5f; }
+
+		// Another block of the row has its start or end inside the tag: its outline would run through the letters.
+		bool cutByAnotherEdge (const std::vector<ChipSlot>& slots, size_t index, const Span& span)
+		{
+			for (size_t other = 0; other < slots.size(); ++other)
+			{
+				const auto& block = slots[other].block;
+				if (other == index || isTick (block) || ! sameRow (slots[index].block, block))
+					continue;
+				if (strictlyInside (block.x, span) || strictlyInside (block.x + block.w, span))
+					return true;
+			}
+			return false;
+		}
+
+		bool containsX (const Rect& block, float x) { return block.x <= x && x < block.x + block.w; }
+
+		// The block on top (the last drawn) of the slot's row at `x`, -1 if none.
+		int topAt (const std::vector<ChipSlot>& slots, size_t index, float x)
+		{
+			for (auto i = slots.size(); i-- > 0;)
+				if (! isTick (slots[i].block) && sameRow (slots[index].block, slots[i].block) && containsX (slots[i].block, x))
+					return (int) i;
+			return -1;
+		}
+
 		// Left to right, a span that overlaps one already kept is dropped; `shown` is cleared for it.
 		template <typename SpanOf, typename Flag>
 		void dropOverlaps (const std::vector<ChipSlot>& slots, std::vector<ChipVisibility>& shown, SpanOf spanOf, Flag flag)
@@ -328,14 +355,17 @@ namespace eventmarkers
 		}
 	}
 
-	std::vector<ChipVisibility> visibleChips (const std::vector<ChipSlot>& inDrawOrder)
+	std::vector<ChipVisibility> visibleChips (const std::vector<ChipSlot>& inDrawOrder, std::optional<float> playheadX)
 	{
 		std::vector<ChipVisibility> shown (inDrawOrder.size());
 		for (size_t i = 0; i < inDrawOrder.size(); ++i)
 		{
 			const auto& slot = inDrawOrder[i];
 			shown[i].chip = slot.chipWidth > 0.0f && ! coveredByLater (inDrawOrder, i, chipSpan (slot));
-			shown[i].tag = slot.tagWidth > 0.0f && ! coveredByLater (inDrawOrder, i, tagSpan (slot));
+			shown[i].tag = slot.tagWidth > 0.0f && ! coveredByLater (inDrawOrder, i, tagSpan (slot))
+						   && ! cutByAnotherEdge (inDrawOrder, i, tagSpan (slot));
+			if (playheadX && containsX (slot.block, *playheadX))
+				shown[i].tag = shown[i].tag && topAt (inDrawOrder, i, *playheadX) == (int) i;
 		}
 		dropOverlaps (inDrawOrder, shown, chipSpan, [] (ChipVisibility& v) -> bool& { return v.chip; });
 		dropOverlaps (inDrawOrder, shown, tagSpan, [] (ChipVisibility& v) -> bool& { return v.tag; });

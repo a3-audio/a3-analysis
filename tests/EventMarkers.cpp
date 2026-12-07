@@ -818,3 +818,48 @@ TEST (EventMarkersChips, ZeroWidthChipsNeverCollide)
 	EXPECT_FALSE (shown[0].chip) << "nothing to draw";
 	EXPECT_TRUE (shown[1].chip);
 }
+
+// NOW tag overlaps (A³ Tunes, 2026-12-07): the tag speaks for the block at the playhead and stays clear of everything.
+TEST (EventMarkersChips, ATagWithAnotherBlocksEdgeInsideItDrops)
+{
+	// the block below ends at 170, inside the tag (160..200) of the one on top: its outline would run through the
+	// letters (the stem 4 picture: a 4-bar orbit's NOW over the end of the 8-bar one)
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 160.0f, 50.0f, 0.0f, 40.0f), slot (60.0f, 140.0f, 50.0f, 0.0f, 40.0f) });
+	EXPECT_FALSE (shown[1].tag) << "the end of the block below cuts through it";
+	EXPECT_FALSE (shown[0].tag) << "covered by the block on top";
+}
+
+TEST (EventMarkersChips, ATagWithAnotherBlocksEdgeJustAtItsBorderStays)
+{
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 150.0f, 50.0f, 0.0f, 40.0f), slot (60.0f, 140.0f, 50.0f, 0.0f, 40.0f) });
+	EXPECT_TRUE (shown[1].tag) << "the other block ends at 160, the tag spans 160..200";
+}
+
+TEST (EventMarkersChips, AnotherRowsEdgeDoesNotCutATag)
+{
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 190.0f, 90.0f, 0.0f, 40.0f), slot (60.0f, 120.0f, 50.0f, 0.0f, 40.0f) });
+	EXPECT_TRUE (shown[1].tag);
+}
+
+TEST (EventMarkersChips, OnlyTheTopBlockAtThePlayheadKeepsItsTag)
+{
+	// both runs contain x = 100; the second lies on top. The long one's tag (360..400) is clear of everything.
+	const std::vector<eventmarkers::ChipSlot> slots { slot (10.0f, 390.0f, 50.0f, 0.0f, 40.0f), slot (60.0f, 150.0f, 50.0f, 0.0f, 40.0f) };
+	const auto shown = eventmarkers::visibleChips (slots, 100.0f);
+	EXPECT_FALSE (shown[0].tag) << "not the block on top at the playhead";
+	EXPECT_TRUE (shown[1].tag);
+	EXPECT_TRUE (eventmarkers::visibleChips (slots)[0].tag) << "without a playhead the rule is off";
+}
+
+TEST (EventMarkersChips, ThePlayheadRuleIsPerRow)
+{
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 390.0f, 50.0f, 0.0f, 40.0f), slot (60.0f, 150.0f, 90.0f, 0.0f, 40.0f) }, 100.0f);
+	EXPECT_TRUE (shown[0].tag);
+	EXPECT_TRUE (shown[1].tag);
+}
+
+TEST (EventMarkersChips, ATickAtThePlayheadDoesNotTakeTheTag)
+{
+	const auto shown = eventmarkers::visibleChips ({ slot (10.0f, 390.0f, 50.0f, 0.0f, 40.0f), slot (98.0f, 8.0f, 50.0f, 0.0f) }, 100.0f);
+	EXPECT_TRUE (shown[0].tag);
+}

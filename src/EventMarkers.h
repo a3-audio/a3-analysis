@@ -162,7 +162,10 @@ namespace eventmarkers
 	// (a tick does not count: it has no body) overlaps its extent, so the topmost block speaks and the covered ones
 	// stay quiet. A last sweep, left to right, drops the later one of any two chips (or tags) that would still overlap.
 	// Different rows never interact.
-	std::vector<ChipVisibility> visibleChips (const std::vector<ChipSlot>& inDrawOrder);
+	// With `playheadX` (the same coordinates as the blocks) a tag is also kept only by the block on top at the
+	// playhead in its row, and dropped when another block of its row has an edge inside it (its outline would run
+	// through the letters): the tag drops, it never moves.
+	std::vector<ChipVisibility> visibleChips (const std::vector<ChipSlot>& inDrawOrder, std::optional<float> playheadX = std::nullopt);
 
 	// The marker nearest to (x, y) within a fingertip; -1 if none. Only markers in
 	// the window count; seconds[i] is the time of events[i] (markers[i]) on the track.
