@@ -224,8 +224,9 @@ namespace eventmarkers
 	namespace
 	{
 		// Rows of a lane for the strip's blocks: the top of each, as a share of the lane. Three rows of
-		// blockHeightShare with a hairline between.
-		constexpr float rowTop[] = { 0.01f, 0.34f, 0.67f };   // pos, shot, width
+		// blockHeightShare, the shot's centred, pos and width mirrored at the lane's edges with equal margins:
+		// the waveform reads between them.
+		constexpr float rowTop[] = { 0.04f, 0.39f, 0.74f };   // pos, shot, width
 
 		int rowOf (Kind kind)
 		{

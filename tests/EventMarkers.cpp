@@ -615,13 +615,25 @@ TEST (EventMarkersStrip, BlockIsThinAndStaysInItsLane)
 		const auto block = eventmarkers::blockRect (markerOf (kind), 44.0, 48.0, window);
 		ASSERT_TRUE (block);
 		EXPECT_LE (block->h, lane * eventmarkers::blockHeightShare + 0.001f);
-		EXPECT_GE (block->h, lane * 0.25f) << "not thinner than a quarter of the lane: the chip must fit";
+		EXPECT_GE (block->h, lane * 0.18f) << "not thinner than about a fifth of the lane: a small chip must fit";
 		EXPECT_GE (block->y, top);
 		EXPECT_LE (block->y + block->h, bottom) << "no kind reaches into the neighbouring lane";
 		EXPECT_GE (block->y, lastBottom) << "pos, shot and width stack in their own rows, so overlapping runs do not hide each other";
 		lastBottom = block->y + block->h;
 	}
-	EXPECT_LE (eventmarkers::blockHeightShare, 0.5f);
+	EXPECT_LE (eventmarkers::blockHeightShare, 0.25f) << "lighter than a quarter of the lane: the waveform stays the picture";
+	EXPECT_GE (eventmarkers::blockHeightShare, 0.18f);
+}
+
+TEST (EventMarkersStrip, TheShotRowIsCentredAndPosAndWidthMirrorEachOther)
+{
+	const auto top = lane * 1.0f;
+	const auto pos = eventmarkers::blockRect (markerOf (Kind::posSet), 44.0, 48.0, window);
+	const auto shot = eventmarkers::blockRect (markerOf (Kind::orbitFwd), 44.0, 48.0, window);
+	const auto width = eventmarkers::blockRect (markerOf (Kind::widthSet), 44.0, 48.0, window);
+	ASSERT_TRUE (pos && shot && width);
+	EXPECT_NEAR (shot->y + shot->h * 0.5f, top + lane * 0.5f, lane * 0.01f);
+	EXPECT_NEAR (pos->y - top, top + lane - (width->y + width->h), lane * 0.01f) << "equal margins above and below";
 }
 
 TEST (EventMarkersStrip, AShotWithoutLengthIsAShortTick)

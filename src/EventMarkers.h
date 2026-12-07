@@ -120,8 +120,8 @@ namespace eventmarkers
 	// is its start and whose width is its length, with a chip of text in it. StemDeck keeps the
 	// centred blocks above; nothing here changes what the deck draws.
 	//
-	// A block is this share of its lane tall (a third, so the waveform reads between the blocks).
-	constexpr float blockHeightShare = 0.32f;
+	// A block is this share of its lane tall (a fifth: the mockup's thin bar, so the waveform stays the picture).
+	constexpr float blockHeightShare = 0.22f;
 	// A block with no length is a tick: this share of the block's height wide, at least this many pixels.
 	constexpr float tickShare = 0.25f, tickMinWidth = 2.0f;
 
