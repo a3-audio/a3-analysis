@@ -106,6 +106,11 @@ public:
     void pressShotKey(stemevents::ShotKey);
     void chooseBars(double);
     void chooseSpeed(double);
+    // The shot's height modulation: nullopt is the shape's own; depth and base stay within 0..90, the rate in the speed set.
+    void chooseElevationBase(std::optional<double>);
+    void chooseElevationDepth(std::optional<double>);
+    void chooseElevationRate(double);
+    void chooseElevationInvert(bool);
     void pressNewSeed();
     void enterAzimuth(const juce::String&);
     void enterElevation(const juce::String&);

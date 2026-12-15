@@ -238,6 +238,36 @@ TEST(EventPanel, ShotFieldsEditThroughTheDocument)
     EXPECT_EQ(doc.events()[0], shot(1, 4.0));
 }
 
+TEST(EventPanel, TheHeightModulationIsEditedAsOneUndoStepEach)
+{
+    EventDocument doc({shot(1, 4.0)});
+    doc.select(0);
+    const EditorStyle style;
+    EventPanel panel(style);
+    panel.setDocument(&doc, true);
+    const auto event = [&doc] { return doc.events()[(size_t)doc.selected()]; };
+
+    panel.chooseElevationBase(35.0);
+    EXPECT_EQ(event().elevBase, std::optional<double>(35.0));
+    panel.chooseElevationBase(35.0);
+    panel.chooseElevationDepth(120.0);
+    EXPECT_EQ(event().elevDepth, std::optional<double>(90.0)) << "the format's ceiling";
+    panel.chooseElevationRate(2.0);
+    EXPECT_EQ(event().elevRate, 2.0);
+    panel.chooseElevationRate(3.0);
+    EXPECT_EQ(event().elevRate, 2.0) << "outside the speed set is refused";
+    panel.chooseElevationInvert(true);
+    EXPECT_TRUE(event().elevInvert);
+    panel.chooseElevationBase(std::nullopt);
+    EXPECT_FALSE(event().elevBase.has_value()) << "unset is the shape's own";
+
+    int steps = 0;
+    while (doc.undo())
+        ++steps;
+    EXPECT_EQ(steps, 5) << "a repeated value is no step";
+    EXPECT_EQ(doc.events()[0], shot(1, 4.0));
+}
+
 TEST(EventPanel, LengthAndTempoChoicesAreStemDecksSets)
 {
     EXPECT_EQ(EventPanel::lengthChoices(), (std::vector<double>{0.25, 0.5, 1.0, 2.0, 4.0, 8.0}));

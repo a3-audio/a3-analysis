@@ -886,6 +886,28 @@ void EventPanel::chooseSpeed(double speed)
     edit([speed](a3t::Event& e) { e.speed = speed; });
 }
 
+void EventPanel::chooseElevationBase(std::optional<double> base)
+{
+    edit([base](a3t::Event& e) { e.elevBase = base ? std::optional<double>(std::clamp(*base, a3t::minElevationDegrees, a3t::maxElevationDegrees)) : std::nullopt; });
+}
+
+void EventPanel::chooseElevationDepth(std::optional<double> depth)
+{
+    edit([depth](a3t::Event& e) { e.elevDepth = depth ? std::optional<double>(std::clamp(*depth, a3t::minElevationDegrees, a3t::maxElevationDegrees)) : std::nullopt; });
+}
+
+void EventPanel::chooseElevationRate(double rate)
+{
+    if (motionlite::validSpeed(rate) != rate)
+        return;
+    edit([rate](a3t::Event& e) { e.elevRate = rate; });
+}
+
+void EventPanel::chooseElevationInvert(bool invert)
+{
+    edit([invert](a3t::Event& e) { e.elevInvert = invert; });
+}
+
 void EventPanel::pressNewSeed()
 {
     edit([](a3t::Event& e) {
