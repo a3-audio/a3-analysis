@@ -1118,6 +1118,11 @@ namespace eventrules
 		return eventsFromRoles (findAllPassages (bars), bars, lengthBeats, bpm, findGaps (bars));
 	}
 
+	std::vector<Shot> rulesV4 (double lengthBeats, const Bars& bars, double bpm)
+	{
+		return rulesV3 (lengthBeats, bars, bpm);
+	}
+
 	bool needsAnalysis (RuleSet rules)
 	{
 		return rules != RuleSet::v1;
@@ -1129,7 +1134,9 @@ namespace eventrules
 			return rulesV1 (lengthBeats);
 		if (bars == nullptr)
 			return {};
-		return rules == RuleSet::v2 ? rulesV2 (lengthBeats, *bars, bpm) : rulesV3 (lengthBeats, *bars, bpm);
+		if (rules == RuleSet::v2)
+			return rulesV2 (lengthBeats, *bars, bpm);
+		return rules == RuleSet::v4 ? rulesV4 (lengthBeats, *bars, bpm) : rulesV3 (lengthBeats, *bars, bpm);
 	}
 
 	namespace detail

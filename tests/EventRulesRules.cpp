@@ -1428,3 +1428,29 @@ TEST (TheRulesV3OnContent, NoEventOutlastsItsSoundByTheBridgedRule)
 	for (const auto& o : each (rulesV3))
 		EXPECT_EQ (0, overruns (o.events, o.bars, SoundRule::bridged)) << o.name;
 }
+
+// --- TheRulesV4OnContent: v4 starts as v3 and keeps v2's hard rules (2026-12-15) ------------------
+// Step 1 of rules v4: the set exists and selects, and nothing moves yet. Later steps change what it places;
+// these properties then hold it to the same hard rules.
+
+TEST (TheRulesV4OnContent, StartsAsExactlyRulesV3)
+{
+	for (const auto& track : contentTracks())
+		EXPECT_EQ (rulesV3 (trackBars * 4.0, track.bars, 120.0), rulesV4 (trackBars * 4.0, track.bars, 120.0)) << track.name;
+}
+
+TEST (TheRulesV4OnContent, TheFloorStemNeverMoves) { theFloorStemNeverMoves (rulesV4); }
+TEST (TheRulesV4OnContent, OnlyAudibleStemsMove) { onlyAudibleStemsMove (rulesV4); }
+TEST (TheRulesV4OnContent, TwoBeatsAtLeastBetweenEventsOnAStem) { twoBeatsAtLeastBetweenEventsOnAStem (rulesV4); }
+TEST (TheRulesV4OnContent, AllInsideTheTrack) { allInsideTheTrack (rulesV4); }
+TEST (TheRulesV4OnContent, EveryOrbitIsALapOfTwoFourOrEightBars) { everyOrbitIsALapOfTwoFourOrEightBars (rulesV4); }
+TEST (TheRulesV4OnContent, TheSameContentGivesTheSameEvents) { theSameContentGivesTheSameEvents (rulesV4); }
+TEST (TheRulesV4OnContent, TheRulesNeverPlaceAQuarterBar) { theRulesNeverPlaceAQuarterBar (rulesV4); }
+
+TEST (TheRulesV4OnContent, RuleSetV4NeedsTheAnalysisAndSelectsRulesV4)
+{
+	EXPECT_TRUE (needsAnalysis (RuleSet::v4));
+	const auto& track = contentTracks()[0];
+	EXPECT_EQ (rulesV4 (trackBars * 4.0, track.bars, 120.0), rulesFor (RuleSet::v4, trackBars * 4.0, &track.bars, 120.0));
+	EXPECT_TRUE (rulesFor (RuleSet::v4, trackBars * 4.0, nullptr, 120.0).empty()) << "no bars, no events, as v2 and v3";
+}

@@ -98,7 +98,7 @@ namespace prepareevents
 				bars = eventrules::barsFromWindows (*levels.windows, grid.bpm, grid.firstBeat, barCount);
 				result.passages = options.rules == eventrules::RuleSet::v2 ? eventrules::findPassages (*bars)
 																		   : eventrules::findAllPassages (*bars);
-				if (options.rules == eventrules::RuleSet::v3)
+				if (options.rules == eventrules::RuleSet::v3 || options.rules == eventrules::RuleSet::v4)
 					result.gaps = eventrules::findGaps (*bars);
 			}
 			if (aborted (progress))

@@ -69,9 +69,13 @@ namespace eventrules
 									   const std::vector<Gap>& gaps = {});
 	std::vector<Shot> rulesV3 (double lengthBeats, const Bars&, double bpm);
 
-	enum class RuleSet { v1, v2, v3 };
+	// RULES_V4 (2026-12-15), the content rules of A3 Tunes' auto 3D events: it grows beside v3, which stays as the
+	// Python holds it. Step 1: it is v3 (a test pins that), so nothing moves until a later step changes it.
+	std::vector<Shot> rulesV4 (double lengthBeats, const Bars&, double bpm);
+
+	enum class RuleSet { v1, v2, v3, v4 };
 	bool needsAnalysis (RuleSet);
-	// The rule set's shots; v2 and v3 without Bars give none.
+	// The rule set's shots; v2, v3 and v4 without Bars give none.
 	std::vector<Shot> rulesFor (RuleSet, double lengthBeats, const Bars*, double bpm);
 
 	namespace detail
