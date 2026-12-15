@@ -103,6 +103,7 @@ add_library(a3-analysis STATIC
     src/BarPhase.cpp
     src/CachedGrid.cpp
     src/DeckMotion.cpp
+    src/DumpText.cpp
     src/EventBank.cpp
     src/EventDocument.cpp
     src/EventMarkers.cpp

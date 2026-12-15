@@ -10,6 +10,7 @@ add_executable(a3-analysis-tests
     AnalysisSteps.cpp
     BarPhase.cpp
     CachedGrid.cpp
+    DumpText.cpp
     DeckMotion.cpp
     EventBank.cpp
     EventDocument.cpp
@@ -87,6 +88,11 @@ gtest_discover_tests(a3-analysis-tests)
 # Python's stored windows on real sets, then rules v3 on both. cmake --build build --target a3-analysis-compare-levels
 add_executable(a3-analysis-compare-levels EXCLUDE_FROM_ALL tools/CompareLevels.cpp)
 target_link_libraries(a3-analysis-compare-levels PRIVATE a3-analysis)
+
+# Likewise: what the rules see of real sets, as text (the bar table and the shots, a dry run).
+# cmake --build build --target a3-analysis-dump
+add_executable(a3-analysis-dump EXCLUDE_FROM_ALL tools/DumpBars.cpp)
+target_link_libraries(a3-analysis-dump PRIVATE a3-analysis)
 
 # Likewise: the C++ preparation of real sets beside the Python's, and two events files held against each
 # other. cmake --build build --target a3-analysis-compare-prepared
