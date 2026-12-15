@@ -8,7 +8,9 @@
 
 #include "A3tAdapter.h"
 #include "EventRules/BarsFromWindows.h"
+#include "EventRules/BarsOnsets.h"
 #include "EventRules/Numeric.h"
+#include "SectionAnalysis.h"
 #include "Sha256.h"
 #include "StemEventsFile.h"
 #include "StemLevels.h"
@@ -96,6 +98,11 @@ namespace prepareevents
 				// int(length_beats // 4): a first beat after the end gives no bar, not a negative count.
 				const auto barCount = (int) std::max (0.0, eventrules::floorDiv (lengthBeats, beatsPerBar));
 				bars = eventrules::barsFromWindows (*levels.windows, grid.bpm, grid.firstBeat, barCount);
+				// v4 only: the attacks per beat, from the section analysis (the levels file stays the Python's). Where
+				// that cannot be measured the bars have none and v4 plays as v3 does.
+				if (options.rules == eventrules::RuleSet::v4)
+					if (const auto features = SectionAnalysis::analyse (set, formats, grid, [&progress] { return aborted (progress); }))
+						eventrules::attachOnsets (*bars, *features, grid.bpm, grid.firstBeat);
 				result.passages = options.rules == eventrules::RuleSet::v2 ? eventrules::findPassages (*bars)
 																		   : eventrules::findAllPassages (*bars);
 				if (options.rules == eventrules::RuleSet::v3 || options.rules == eventrules::RuleSet::v4)

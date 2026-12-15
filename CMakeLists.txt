@@ -110,6 +110,7 @@ add_library(a3-analysis STATIC
     src/EventPublisher.cpp
     src/EventRules/Bars.cpp
     src/EventRules/BarsFromWindows.cpp
+    src/EventRules/BarsOnsets.cpp
     src/EventRules/Numeric.cpp
     src/EventRules/Passages.cpp
     src/EventRules/Prepare.cpp

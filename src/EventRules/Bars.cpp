@@ -17,6 +17,14 @@ namespace eventrules
 		return false;
 	}
 
+	bool Bars::hasOnsets() const
+	{
+		for (const auto& stem : onsetsPerBeat)
+			if (! stem.empty())
+				return true;
+		return false;
+	}
+
 	static double barSumDb (const std::array<std::vector<double>, Bars::stems>& perStem, int bar)
 	{
 		std::vector<double> levels;

@@ -22,6 +22,7 @@ add_executable(a3-analysis-tests
     EventMarkers.cpp
     EventPublisher.cpp
     EventRulesBars.cpp
+    EventRulesOnsets.cpp
     EventRulesGolden.cpp
     EventRulesNumeric.cpp
     EventRulesPassages.cpp

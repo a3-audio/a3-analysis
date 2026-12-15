@@ -16,9 +16,11 @@ namespace eventrules
 		std::array<std::vector<double>, stems> bright;   // [stem][bar] dBFS above ~4 kHz
 		std::vector<double> flux;                         // [bar] onset proxy of the mix's high band
 		std::array<std::vector<double>, stems> beatLevel; // [stem][beat] dBFS; all empty: none (Python None)
+		std::array<std::vector<double>, stems> onsetsPerBeat; // [stem][beat] attacks (rules v4); all empty: none
 
 		int count() const { return (int) flux.size(); }
 		bool hasBeats() const;
+		bool hasOnsets() const;
 		double totalLevel (int bar) const;
 		double totalBright (int bar) const;
 	};
