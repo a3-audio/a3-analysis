@@ -99,6 +99,39 @@ TEST_F (DeckMotionEvents, ARisePlaysItsNarrowedWidthAndGivesTheHomeBack)
 	EXPECT_FLOAT_EQ (played.width[2].load(), 180.0f) << "taken over, the width is home at once";
 }
 
+// An event's own height modulation plays: an ORBIT with a depth of 20 stands 20 degrees above the home height when it
+// has run half its length, and the home height again when it is over.
+TEST_F (DeckMotionEvents, AnEventPlaysItsHeightModulation)
+{
+	settings.elevation[2] = 10.0f;
+	auto orbit = event (2, 8.0, Shape::orbit);
+	orbit.elev.depth = 20.0f;
+	motion.setEvents ({ orbit });
+	advance (at (7.9));
+	advance (at (8.1));
+	advance (at (8.2), 8.0 * oneBeatAt120);   // 8 of its 16 beats on (the clock stays near: a jump is a seek)
+	advance (at (8.3));
+	EXPECT_NEAR (motion.posePlayed (2).elevation, 30.0f, 0.5f);
+	advance (at (8.4), 8.0 * oneBeatAt120);   // all 16 beats on
+	advance (at (8.5));
+	advance (at (8.6));
+	EXPECT_NEAR (motion.posePlayed (2).elevation, 10.0f, 1e-3f) << "over: home";
+}
+
+// The stem's height settings are what its live presses use.
+TEST_F (DeckMotionEvents, APressUsesTheStemsHeightSettings)
+{
+	motionlite::ElevationMod elev;
+	elev.base = 50.0f;
+	EXPECT_TRUE (motion.setElevation (2, elev));
+	EXPECT_EQ (motion.elevation (2).base, 50.0f);
+	EXPECT_FALSE (motion.elevation (1).base.has_value()) << "its own stem only";
+	motion.press (2, Shape::orbit, true, 1);   // SHIFT: running at once
+	advance (at (1.0));
+	advance (at (1.5), 1.0);
+	EXPECT_NEAR (motion.posePlayed (2).elevation, 50.0f, 1e-3f);
+}
+
 TEST_F (DeckMotionEvents, AnEventTakesOverALivePress)
 {
 	motion.press (0, Shape::orbit, true, 1);   // SHIFT: running at once

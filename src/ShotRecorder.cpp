@@ -28,7 +28,7 @@ namespace shotrecorder
 		}
 
 		stemevents::Event handEvent (int stem, motionlite::Shape shape, double beat, double lengthBars, bool reversed,
-									 std::uint64_t seed, double speed)
+									 std::uint64_t seed, double speed, const motionlite::ElevationMod& elev)
 		{
 			stemevents::Event e;
 			e.stem = stem;
@@ -37,6 +37,7 @@ namespace shotrecorder
 			e.lengthBars = motionlite::validLength (lengthBars);
 			e.reversed = reversed;
 			e.speed = motionlite::validSpeed (speed);
+			e.elev = elev;
 			e.seed = seed;
 			e.active = true;
 			e.origin = stemevents::Origin::hand;
@@ -46,19 +47,19 @@ namespace shotrecorder
 
 	std::optional<stemevents::Event> eventForPress (int stem, motionlite::Shape shape, bool shift, double beatNow,
 													double lengthBars, bool reversed, std::uint64_t seed, bool quantize,
-													double speed)
+													double speed, const motionlite::ElevationMod& elev)
 	{
 		if (! std::isfinite (beatNow))
 			return std::nullopt;
-		return handEvent (stem, shape, pressBeat (shift, beatNow, quantize), lengthBars, reversed, seed, speed);
+		return handEvent (stem, shape, pressBeat (shift, beatNow, quantize), lengthBars, reversed, seed, speed, elev);
 	}
 
 	std::optional<stemevents::Event> eventAtPlayhead (int stem, motionlite::Shape shape, double beatPlayhead,
 													  double lengthBars, bool reversed, std::uint64_t seed, bool quantize,
-													  double speed)
+													  double speed, const motionlite::ElevationMod& elev)
 	{
 		if (! std::isfinite (beatPlayhead))
 			return std::nullopt;
-		return handEvent (stem, shape, snappedIf (quantize, beatPlayhead), lengthBars, reversed, seed, speed);
+		return handEvent (stem, shape, snappedIf (quantize, beatPlayhead), lengthBars, reversed, seed, speed, elev);
 	}
 }

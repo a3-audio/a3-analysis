@@ -24,7 +24,8 @@ namespace shotrecorder
 	// the one-shot would play them.
 	std::optional<stemevents::Event> eventForPress (int stem, motionlite::Shape, bool shift, double beatNow,
 													double lengthBars, bool reversed, std::uint64_t seed, bool quantize,
-													double speed = motionlite::defaultSpeed);
+													double speed = motionlite::defaultSpeed,
+													const motionlite::ElevationMod& elev = {});
 
 	// The event a press makes while the deck stands (3D REC in pause): placed at
 	// the playhead, nothing plays. On the nearest beat when quantize is on;
@@ -32,5 +33,6 @@ namespace shotrecorder
 	// without a grid (beatPlayhead not finite).
 	std::optional<stemevents::Event> eventAtPlayhead (int stem, motionlite::Shape, double beatPlayhead, double lengthBars,
 													  bool reversed, std::uint64_t seed, bool quantize,
-													  double speed = motionlite::defaultSpeed);
+													  double speed = motionlite::defaultSpeed,
+													  const motionlite::ElevationMod& elev = {});
 }

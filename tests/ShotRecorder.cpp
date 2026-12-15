@@ -145,3 +145,20 @@ TEST (ShotRecorder, ARecordedShotGoesIntoTheDocument)
 	EXPECT_EQ (shot.origin, a3t::Origin::hand);
 	EXPECT_EQ (a3tadapter::shotAsIs (shot).beat, e->beat) << "and comes back as the deck's event";
 }
+
+TEST (ShotRecorder, ANewEventCarriesTheStemsElevationSettings)
+{
+	motionlite::ElevationMod elev;
+	elev.base = 30.0f;
+	elev.depth = 20.0f;
+	elev.rate = 2.0;
+	elev.invert = true;
+	const auto pressed = eventForPress (1, Shape::orbit, true, 9.0, 2.0, false, 7, false, motionlite::defaultSpeed, elev);
+	ASSERT_TRUE (pressed.has_value());
+	EXPECT_EQ (pressed->elev.base, 30.0f);
+	EXPECT_TRUE (pressed->elev.invert);
+	const auto placed = eventAtPlayhead (1, Shape::rise, 9.0, 2.0, false, 7, false, motionlite::defaultSpeed, elev);
+	ASSERT_TRUE (placed.has_value());
+	EXPECT_EQ (placed->elev.depth, 20.0f);
+	EXPECT_DOUBLE_EQ (placed->elev.rate, 2.0);
+}

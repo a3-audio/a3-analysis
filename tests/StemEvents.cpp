@@ -249,3 +249,26 @@ TEST (StemEvents, AppendInOrderTakesTheEventsAsTheyAre)
 	EXPECT_EQ (rebuilt.events()[0].beat, list.events()[0].beat);
 	EXPECT_EQ (rebuilt.events()[1].beat, list.events()[1].beat);
 }
+
+TEST (StemEvents, TheHeightModulationIsPartOfAShotsSettings)
+{
+	stemevents::EventList list;
+	stemevents::Event e;
+	e.stem = 1;
+	e.beat = 4.0;
+	ASSERT_EQ (list.add (e), EventList::Add::added);
+	auto shot = stemevents::shotOf (list.events()[0]);
+	EXPECT_FALSE (shot.elev.base.has_value());
+	shot.elev.base = 30.0f;
+	shot.elev.depth = 25.0f;
+	shot.elev.rate = 0.5;
+	shot.elev.invert = true;
+	EXPECT_FALSE (shot == stemevents::shotOf (list.events()[0])) << "a change in the modulation is a change";
+	EXPECT_TRUE (list.setShot (0, shot));
+	EXPECT_EQ (list.events()[0].elev.base, 30.0f);
+	EXPECT_DOUBLE_EQ (list.events()[0].elev.rate, 0.5);
+	EXPECT_TRUE (list.events()[0].elev.invert);
+	EXPECT_FALSE (list.setShot (0, shot)) << "no change, no edit";
+	shot.elev.rate = 3.0;
+	EXPECT_FALSE (list.setShot (0, shot)) << "a rate outside the speed set is refused";
+}

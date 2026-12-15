@@ -15,7 +15,7 @@ namespace motionlite
 		constexpr double minBars = 0.25, maxBars = 8.0, defaultBars = 4.0;
 		constexpr double returnBeats = 1.0;
 		constexpr double minSpeed = 0.25, maxSpeed = 4.0;
-		constexpr float riseTop = 60.0f, scatMaxElevation = 45.0f;
+		constexpr float riseTop = 60.0f, scatMaxElevation = 45.0f, maxHeight = 90.0f;
 
 		// CROSS (Shape::ping; the file and a3-doc keep the word "ping"): the midpoints
 		// between the speakers of the default 4.1 zone, a square at +-45 and +-135
@@ -56,16 +56,37 @@ namespace motionlite
 			return static_cast<double> (splitmix (seed, n) >> 11) * (1.0 / 9007199254740992.0);
 		}
 
-		spatial::Pose risePose (const spatial::Pose& home, double t, double length)
+		// RISE: `rate` cycles across the shot, each up over all but its last (at most) four beats and back down over those.
+		// Its own start and top are the home height and riseTop unless the modulation names them.
+		spatial::Pose risePose (const spatial::Pose& home, double t, double length, const ElevationMod& elev)
 		{
-			const double fall = std::min (4.0, length / 2.0), riseSpan = length - fall;
-			const double r = t < riseSpan ? 0.5 - 0.5 * std::cos (pi * t / riseSpan)
-			                              : 0.5 + 0.5 * std::cos (pi * (t - riseSpan) / fall);
+			const double cycle = length / std::max (elev.rate, 1e-9);
+			const double tc = std::fmod (t, cycle);
+			const double fall = std::min (4.0, cycle / 2.0), riseSpan = cycle - fall;
+			const double r = tc < riseSpan ? 0.5 - 0.5 * std::cos (pi * tc / riseSpan)
+			                               : 0.5 + 0.5 * std::cos (pi * (tc - riseSpan) / fall);
 			const float narrowest = std::min (home.width, std::max (riseWidthFraction * home.width, riseMinWidth));
+			const float start = elev.base.value_or (home.elevation);
+			float delta = elev.depth.value_or (riseTop - start);
+			if (elev.invert)
+				delta = -delta;
 			auto pose = home;
-			pose.elevation = home.elevation + (riseTop - home.elevation) * static_cast<float> (r);
+			pose.elevation = start + delta * static_cast<float> (r);
+			if (elev.active ())
+				pose.elevation = std::clamp (pose.elevation, 0.0f, maxHeight);
 			pose.width = home.width + (narrowest - home.width) * static_cast<float> (r);
 			return pose;
+		}
+
+		// The other shapes: the wave from the base up by depth and back, `rate` times across the shot.
+		void addHeightWave (spatial::Pose& pose, Shape shape, double t, double length, const ElevationMod& elev)
+		{
+			if (! elev.base && ! elev.depth)
+				return;
+			const float start = shape == Shape::scat ? pose.elevation : elev.base.value_or (pose.elevation);
+			const double wave = 0.5 - 0.5 * std::cos (2.0 * pi * elev.rate * t / length);
+			const float depth = elev.depth.value_or (0.0f) * (elev.invert ? -1.0f : 1.0f);
+			pose.elevation = std::clamp (start + depth * static_cast<float> (wave), 0.0f, maxHeight);
 		}
 
 		// Reversed runs the cycle backwards from the front: front, right, left, back.
@@ -89,8 +110,19 @@ namespace motionlite
 	double fasterSpeed (double speed) { return std::min (maxSpeed, validSpeed (speed) * 2.0); }
 	double slowerSpeed (double speed) { return std::max (minSpeed, validSpeed (speed) / 2.0); }
 
+	static spatial::Pose shapeBasePose (Shape, const spatial::Pose&, double, double, std::uint64_t, bool, double, const ElevationMod&);
+
 	spatial::Pose shapePose (Shape shape, const spatial::Pose& home, double t, double lengthBeats, std::uint64_t seed, bool reversed,
-							 double speed)
+							 double speed, const ElevationMod& elev)
+	{
+		auto pose = shapeBasePose (shape, home, t, lengthBeats, seed, reversed, speed, elev);
+		if (shape != Shape::rise && t < lengthBeats && lengthBeats > 0.0)
+			addHeightWave (pose, shape, std::max (t, 0.0), lengthBeats, elev);
+		return pose;
+	}
+
+	static spatial::Pose shapeBasePose (Shape shape, const spatial::Pose& home, double t, double lengthBeats, std::uint64_t seed, bool reversed,
+										double speed, const ElevationMod& elev)
 	{
 		if (t >= lengthBeats || lengthBeats <= 0.0)
 			return home;
@@ -119,7 +151,7 @@ namespace motionlite
 				pose.azimuth = crossAzimuth (hop, seed, reversed);
 				return pose;
 			case Shape::rise:
-				return risePose (home, t, lengthBeats);
+				return risePose (home, t, lengthBeats, elev);
 			case Shape::scat:
 				if (lastBeat)
 					return home;
@@ -157,13 +189,15 @@ namespace motionlite
 
 	void StemMotion::setSpeed (double newSpeed) { speedValue = validSpeed (newSpeed); }
 
-	void StemMotion::startEvent (Shape shape, bool reversed, double lengthBars, std::uint64_t seed, double speed)
+	void StemMotion::startEvent (Shape shape, bool reversed, double lengthBars, std::uint64_t seed, double speed,
+								 const ElevationMod& elev)
 	{
 		Shot shot;
 		shot.shape = shape;
 		shot.seed = seed;
 		shot.reversed = reversed;
 		shot.speed = validSpeed (speed);
+		shot.elev = elev;
 		shot.lengthBeats = shotLengthBeats (lengthBars);
 		shot.fromEvent = true;
 		running = shot;
@@ -191,6 +225,7 @@ namespace motionlite
 		shot.seed = seed;
 		shot.reversed = reversedValue;
 		shot.speed = speedValue;
+		shot.elev = elevValue;
 		shot.lengthBeats = shotLengthBeats (lengthBarsValue);
 		if (shift)
 		{
@@ -240,7 +275,7 @@ namespace motionlite
 			return { home, 0.0f };
 
 		if (! running->returning)
-			return { shapePose (running->shape, home, running->t, running->lengthBeats, running->seed, running->reversed, running->speed),
+			return { shapePose (running->shape, home, running->t, running->lengthBeats, running->seed, running->reversed, running->speed, running->elev),
 			         envelope (running->t, running->lengthBeats) };
 
 		const auto fraction = static_cast<float> (std::clamp (running->returnT / returnBeats, 0.0, 1.0));

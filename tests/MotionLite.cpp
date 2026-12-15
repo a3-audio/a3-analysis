@@ -895,3 +895,127 @@ TEST (MotionLite, StartEventUsesItsOwnSpeed)
 	EXPECT_NEAR (wrapDiff (frame.pose.azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f);
 	EXPECT_DOUBLE_EQ (motion.speed(), 4.0) << "the stem's own step stays";
 }
+
+// ---- height modulation (2026-12-15): base, depth, rate and invert of a shot's elevation -------------------------
+
+namespace
+{
+	ElevationMod mod (std::optional<float> base, std::optional<float> depth, double rate = 1.0, bool invert = false)
+	{
+		ElevationMod m;
+		m.base = base;
+		m.depth = depth;
+		m.rate = rate;
+		m.invert = invert;
+		return m;
+	}
+
+	float elevationAt (Shape shape, double t, const ElevationMod& m, double length = 16.0)
+	{
+		return shapePose (shape, home, t, length, 0, false, defaultSpeed, m).elevation;
+	}
+}
+
+TEST (MotionLite, NoModulationIsTheShapeAsItAlwaysPlayed)
+{
+	for (const auto shape : { Shape::orbit, Shape::ping, Shape::rise, Shape::scat })
+		for (double t = 0.0; t <= 16.0; t += 0.75)
+		{
+			const auto plain = shapePose (shape, home, t, 16.0, 5);
+			const auto same = shapePose (shape, home, t, 16.0, 5, false, defaultSpeed, ElevationMod {});
+			EXPECT_FLOAT_EQ (plain.elevation, same.elevation) << t;
+			EXPECT_FLOAT_EQ (plain.azimuth, same.azimuth) << t;
+		}
+}
+
+// RISE's old constants are the preset: the home height, up to 60, one cycle across the event.
+TEST (MotionLite, RiseWithItsPresetValuesIsTodaysRiseSampleForSample)
+{
+	const auto preset = mod (home.elevation, 60.0f - home.elevation, 1.0, false);
+	for (double t = 0.0; t <= 16.0; t += 0.5)
+	{
+		const auto today = shapePose (Shape::rise, home, t, 16.0, 0);
+		const auto edited = shapePose (Shape::rise, home, t, 16.0, 0, false, defaultSpeed, preset);
+		EXPECT_NEAR (edited.elevation, today.elevation, 1e-4f) << t;
+		EXPECT_NEAR (edited.width, today.width, 1e-4f) << t;
+	}
+}
+
+TEST (MotionLite, RiseTakesItsBaseAndDepth)
+{
+	const auto m = mod (40.0f, 30.0f);
+	EXPECT_NEAR (elevationAt (Shape::rise, 0.0, m), 40.0f, 1e-3f) << "starts at the base";
+	EXPECT_NEAR (elevationAt (Shape::rise, 12.0, m), 70.0f, 1e-3f) << "base + depth at the top";
+	EXPECT_NEAR (elevationAt (Shape::rise, 12.0, mod (std::nullopt, 20.0f)), home.elevation + 20.0f, 1e-3f)
+		<< "an unset base is the home height";
+}
+
+TEST (MotionLite, InvertRunsTheWaveDownwards)
+{
+	EXPECT_NEAR (elevationAt (Shape::rise, 12.0, mod (40.0f, 30.0f, 1.0, true)), 10.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (45.0f, 20.0f, 1.0, true)), 25.0f, 1e-3f);
+}
+
+TEST (MotionLite, RiseRateRunsMoreCyclesAcrossTheEvent)
+{
+	const auto twice = mod (20.0f, 40.0f, 2.0);   // a cycle of 8 beats: up over 4, back over 4
+	EXPECT_NEAR (elevationAt (Shape::rise, 0.0, twice), 20.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::rise, 4.0, twice), 60.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::rise, 8.0, twice), 20.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::rise, 12.0, twice), 60.0f, 1e-3f) << "the second cycle";
+}
+
+// The other shapes steer azimuth; the wave rides on top of their elevation: base at the start, base + depth in the
+// middle of a cycle.
+TEST (MotionLite, OrbitCarriesTheWaveWhileItTurns)
+{
+	const auto m = mod (std::nullopt, 20.0f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 0.0, m), home.elevation, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, m), home.elevation + 20.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 12.0, m), home.elevation + 10.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 4.0, mod (std::nullopt, 20.0f, 2.0)), home.elevation + 20.0f, 1e-3f)
+		<< "x2: a peak every quarter";
+	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, 4.0, 16.0, 0, false, defaultSpeed, m).azimuth,
+					 shapePose (Shape::orbit, home, 4.0, 16.0, 0).azimuth)
+		<< "the azimuth is the shape's own";
+}
+
+TEST (MotionLite, ABaseAloneHoldsTheStemAtThatHeight)
+{
+	for (double t : { 0.0, 3.0, 9.5 })
+		EXPECT_NEAR (elevationAt (Shape::ping, t, mod (45.0f, std::nullopt)), 45.0f, 1e-3f) << t;
+}
+
+TEST (MotionLite, TheWaveStaysBetweenTheFloorAndTheZenith)
+{
+	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (80.0f, 30.0f)), 90.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (10.0f, 30.0f, 1.0, true)), 0.0f, 1e-3f);
+}
+
+TEST (MotionLite, ScatKeepsItsRandomHeightAndAddsTheWave)
+{
+	const auto plain = shapePose (Shape::scat, home, 8.0, 16.0, 3).elevation;
+	const auto waved = shapePose (Shape::scat, home, 8.0, 16.0, 3, false, defaultSpeed, mod (std::nullopt, 10.0f)).elevation;
+	EXPECT_NEAR (waved, std::min(90.0f, plain + 10.0f), 1e-3f);
+}
+
+TEST (MotionLite, APressUsesTheStemsElevationSettings)
+{
+	auto motion = makeMotion();
+	motion.setElevation (mod (50.0f, std::nullopt));
+	EXPECT_EQ (motion.elevation().base, 50.0f);
+	motion.press (Shape::orbit, false, 1);
+	motion.advance (at (5.0), 0.0);
+	motion.advance (at (8.1), 0.5);
+	EXPECT_NEAR (motion.advance (at (8.6), 0.0).pose.elevation, 50.0f, 1e-3f) << "the press holds the base";
+}
+
+TEST (MotionLite, AnEventBringsItsOwnElevationSettings)
+{
+	auto motion = makeMotion();
+	motion.setElevation (mod (50.0f, std::nullopt));
+	motion.startEvent (Shape::orbit, false, 4.0, 1, defaultSpeed, mod (std::nullopt, 20.0f));
+	motion.advance (at (8.0), 4.0);   // 8 of its 16 beats on
+	EXPECT_NEAR (motion.advance (at (12.0), 0.0).pose.elevation, home.elevation + 20.0f, 0.5f)
+		<< "its own, not the stem's";
+}

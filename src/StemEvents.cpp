@@ -89,7 +89,7 @@ namespace stemevents
 		if (! validIndex (index))
 			return false;
 		const auto legal = motionlite::validLength (shot.lengthBars) == shot.lengthBars
-			&& motionlite::validSpeed (shot.speed) == shot.speed;
+			&& motionlite::validSpeed (shot.speed) == shot.speed && motionlite::validSpeed (shot.elev.rate) == shot.elev.rate;
 		if (! legal || shotOf (list[index]) == shot)
 			return false;
 		auto& e = list[index];
@@ -97,6 +97,7 @@ namespace stemevents
 		e.lengthBars = shot.lengthBars;
 		e.reversed = shot.reversed;
 		e.speed = shot.speed;
+		e.elev = shot.elev;
 		e.origin = Origin::hand;
 		return true;
 	}
@@ -119,12 +120,13 @@ namespace stemevents
 
 	bool operator== (const Shot& a, const Shot& b)
 	{
-		return a.shape == b.shape && a.lengthBars == b.lengthBars && a.reversed == b.reversed && a.speed == b.speed;
+		return a.shape == b.shape && a.lengthBars == b.lengthBars && a.reversed == b.reversed && a.speed == b.speed
+			&& a.elev == b.elev;
 	}
 
 	Shot shotOf (const Event& e)
 	{
-		return { e.shape, e.lengthBars, e.reversed, e.speed };
+		return { e.shape, e.lengthBars, e.reversed, e.speed, e.elev };
 	}
 
 	Shot afterKey (Shot shot, ShotKey key)

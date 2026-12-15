@@ -55,6 +55,23 @@ namespace a3tadapter
 			return origin == stemevents::Origin::prepared ? a3t::Origin::prepared : a3t::Origin::hand;
 		}
 
+		motionlite::ElevationMod elevationFrom (const a3t::Event& e)
+		{
+			motionlite::ElevationMod elev;
+			if (e.elevBase)
+				elev.base = (float) *e.elevBase;
+			if (e.elevDepth)
+				elev.depth = (float) *e.elevDepth;
+			elev.rate = motionlite::validSpeed (e.elevRate);
+			elev.invert = e.elevInvert;
+			return elev;
+		}
+
+		std::optional<double> optionalDouble (const std::optional<float>& value)
+		{
+			return value ? std::optional<double> ((double) *value) : std::nullopt;
+		}
+
 		stemevents::Event shotOf (const a3t::Event& e)
 		{
 			stemevents::Event shot;
@@ -64,6 +81,7 @@ namespace a3tadapter
 			shot.lengthBars = motionlite::validLength (e.bars);
 			shot.reversed = e.reversed;
 			shot.speed = motionlite::validSpeed (e.speed);
+			shot.elev = elevationFrom (e);
 			shot.seed = e.seed;
 			shot.active = e.active;
 			shot.origin = originFrom (e.origin);
@@ -82,6 +100,10 @@ namespace a3tadapter
 			shot.bars = e.lengthBars;
 			shot.reversed = e.reversed;
 			shot.speed = e.speed;
+			shot.elevBase = optionalDouble (e.elev.base);
+			shot.elevDepth = optionalDouble (e.elev.depth);
+			shot.elevRate = e.elev.rate;
+			shot.elevInvert = e.elev.invert;
 			shot.seed = e.seed;
 			return shot;
 		}
@@ -298,6 +320,7 @@ namespace a3tadapter
 		auto shot = shotOf (e);
 		shot.lengthBars = e.bars;
 		shot.speed = e.speed;
+		shot.elev.rate = e.elevRate;
 		return shot;
 	}
 

@@ -21,6 +21,7 @@ namespace stemevents
 		double lengthBars = 4.0;
 		bool reversed = false;
 		double speed = motionlite::defaultSpeed;   // the shot's tempo step (motionlite::validSpeed)
+		motionlite::ElevationMod elev;             // its height modulation (unset: the shape's own)
 		std::uint64_t seed = 0;
 		bool active = true;
 		Origin origin = Origin::hand;
@@ -37,6 +38,7 @@ namespace stemevents
 		double lengthBars = 4.0;
 		bool reversed = false;
 		double speed = motionlite::defaultSpeed;
+		motionlite::ElevationMod elev;
 	};
 	bool operator== (const Shot&, const Shot&);
 

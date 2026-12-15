@@ -79,6 +79,32 @@ TEST (A3tAdapter, ShotsMapEveryField)
 	EXPECT_EQ (shots[0].origin, stemevents::Origin::prepared);
 }
 
+TEST (A3tAdapter, HeightModulationMapsBothWays)
+{
+	auto e = shot (1, 4.0);
+	e.shape = a3t::Shape::rise;
+	e.elevBase = 25.0;
+	e.elevDepth = 40.0;
+	e.elevRate = 2.0;
+	e.elevInvert = true;
+	const auto shots = shotsFrom ({ e });
+	ASSERT_EQ (shots.size(), 1u);
+	EXPECT_EQ (shots[0].elev.base, 25.0f);
+	EXPECT_EQ (shots[0].elev.depth, 40.0f);
+	EXPECT_DOUBLE_EQ (shots[0].elev.rate, 2.0);
+	EXPECT_TRUE (shots[0].elev.invert);
+	const auto back = toA3tShot (shots[0]);
+	EXPECT_EQ (back.elevBase, std::optional<double> (25.0));
+	EXPECT_EQ (back.elevDepth, std::optional<double> (40.0));
+	EXPECT_DOUBLE_EQ (back.elevRate, 2.0);
+	EXPECT_TRUE (back.elevInvert);
+
+	const auto plain = shotsFrom ({ shot (1, 4.0) });
+	EXPECT_FALSE (plain[0].elev.base.has_value());
+	EXPECT_FALSE (plain[0].elev.depth.has_value());
+	EXPECT_FALSE (toA3tShot (plain[0]).elevBase.has_value()) << "unset stays unset";
+}
+
 TEST (A3tAdapter, AllFourShapesMapByName)
 {
 	const a3t::Shape from[] = { a3t::Shape::orbit, a3t::Shape::ping, a3t::Shape::rise, a3t::Shape::scat };

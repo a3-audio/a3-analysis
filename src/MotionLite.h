@@ -50,13 +50,33 @@ namespace motionlite
 	double fasterSpeed (double speed);   // doubled, clamped at x4
 	double slowerSpeed (double speed);   // halved, clamped at x1/4
 
+	// Height modulation of a shot (2026-12-15), what a stem's elevation does while it runs: a wave from the `base` height
+	// up by `depth` degrees and back, `rate` cycles across the shot (the speed set), upside down with `invert`; the
+	// result stays between 0 and 90 degrees. Unset base: the home height; unset depth: the shape's own (RISE: up to its
+	// top, the others none). Nothing set (the default) is the shape as it always played.
+	struct ElevationMod
+	{
+		std::optional<float> base, depth;
+		double rate = defaultSpeed;
+		bool invert = false;
+
+		bool active() const { return base || depth || invert || rate != defaultSpeed; }
+		bool operator== (const ElevationMod& other) const
+		{
+			return base == other.base && depth == other.depth && rate == other.rate && invert == other.invert;
+		}
+		bool operator!= (const ElevationMod& other) const { return ! (*this == other); }
+	};
+
 	// t and lengthBeats in beats; after the length the pose is home. reversed turns ORBIT
 	// the other way round and runs CROSS's jumps backwards; RISE and SCAT ignore it.
 	// speed (validSpeed) is the tempo: ORBIT turns speed laps in its length, CROSS and
 	// SCAT hop speed times a beat (x1/2: each hit held two beats); the last beat still
-	// goes home. RISE ignores it. Allocation-free; the same seed, t and speed give the same pose.
+	// goes home. RISE ignores it. `elev` modulates the height: RISE's own rise is its wave (rate cycles of it across the
+	// shot); on the others the wave rides on their elevation (SCAT keeps its random height and adds it; a base alone holds
+	// the stem at that height). Allocation-free; the same seed, t and speed give the same pose.
 	spatial::Pose shapePose (Shape, const spatial::Pose& home, double t, double lengthBeats, std::uint64_t seed,
-							 bool reversed = false, double speed = defaultSpeed);
+							 bool reversed = false, double speed = defaultSpeed, const ElevationMod& elev = {});
 
 	// Rises and falls by one per beat at both ends, capped at 1; a shot shorter
 	// than two beats ramps over half its length each way.
@@ -83,7 +103,11 @@ namespace motionlite
 		double speed() const { return speedValue; }
 		// Starts now with its own length, direction and tempo. Never toggles: it replaces the
 		// running shot (also of the same shape, also a returning one) and a pending press.
-		void startEvent (Shape, bool reversed, double lengthBars, std::uint64_t seed, double speed = defaultSpeed);
+		void startEvent (Shape, bool reversed, double lengthBars, std::uint64_t seed, double speed = defaultSpeed,
+						 const ElevationMod& elev = {});
+		// The stem's height settings; a press uses them (an event brings its own).
+		void setElevation (const ElevationMod& newElev) { elevValue = newElev; }
+		const ElevationMod& elevation() const { return elevValue; }
 		void lengthDown();
 		void lengthUp();
 		void setLengthBars (double bars) { lengthBarsValue = validLength (bars); }
@@ -100,6 +124,7 @@ namespace motionlite
 			double lengthBeats = 16.0;
 			bool reversed = false;
 			double speed = defaultSpeed;
+			ElevationMod elev;
 			double t = 0.0;
 			bool returning = false;
 			bool fromEvent = false;   // a stopped deck ends it
@@ -116,6 +141,7 @@ namespace motionlite
 		double lengthBarsValue = 4.0;
 		bool reversedValue = false;
 		double speedValue = defaultSpeed;
+		ElevationMod elevValue;
 		std::optional<Shot> running;
 		std::optional<Shot> pending;
 		std::optional<double> lastBeat;

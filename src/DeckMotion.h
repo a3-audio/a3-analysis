@@ -45,6 +45,7 @@ public:
 	bool setLength (int stem, double bars);   // a restored session; anything outside the valid set is 4
 	bool setReversed (int stem, bool reversed);   // the stem's ORBIT (and CROSS) direction, for its presses
 	bool setSpeed (int stem, double speed);       // the stem's tempo step (motionlite::validSpeed), for its presses
+	bool setElevation (int stem, const motionlite::ElevationMod&);   // the stem's height settings, for its presses
 
 	// Message thread. The track's events, sorted by beat (EventList keeps them so).
 	void setEvents (const std::vector<stemevents::Event>&);
@@ -88,12 +89,13 @@ public:
 	double lengthBars (int stem) const;
 	bool reversed (int stem) const;   // as the message thread last asked, like lengthBars
 	double speed (int stem) const;    // likewise
+	motionlite::ElevationMod elevation (int stem) const;   // likewise (message thread)
 	spatial::Pose posePlayed (int stem) const;
 	std::optional<std::pair<int, int>> progress (int stem) const;   // beat now, beats in all
 	std::optional<double> beat() const;                              // the deck's beat; none without a grid
 
 private:
-	enum class Kind : std::uint8_t { press, lengthDown, lengthUp, setLength, setReversed, setSpeed };
+	enum class Kind : std::uint8_t { press, lengthDown, lengthUp, setLength, setReversed, setSpeed, setElevation };
 	struct Command
 	{
 		Kind kind = Kind::press;
@@ -104,6 +106,7 @@ private:
 		double bars = 0.0;
 		bool reversed = false;
 		double speed = motionlite::defaultSpeed;
+		motionlite::ElevationMod elev;
 	};
 
 	struct Published
@@ -128,6 +131,7 @@ private:
 	std::array<std::atomic<double>, stems> lengthMirror { 4.0, 4.0, 4.0, 4.0 };
 	std::array<std::atomic<bool>, stems> reversedMirror { false, false, false, false };
 	std::array<std::atomic<double>, stems> speedMirror { 1.0, 1.0, 1.0, 1.0 };
+	std::array<motionlite::ElevationMod, stems> elevationMirror {};   // message thread only, as the stem was last asked
 
 	EventBank eventBank;
 	PositionBank positionBank;

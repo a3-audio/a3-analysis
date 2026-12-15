@@ -73,6 +73,16 @@ bool DeckMotion::setSpeed (int stem, double speed)
 	return true;
 }
 
+bool DeckMotion::setElevation (int stem, const motionlite::ElevationMod& elev)
+{
+	Command command { Kind::setElevation, stem };
+	command.elev = elev;
+	if (! push (command))
+		return false;
+	elevationMirror[(size_t) stem] = elev;
+	return true;
+}
+
 void DeckMotion::setEvents (const std::vector<stemevents::Event>& events)
 {
 	JUCE_ASSERT_MESSAGE_THREAD   // the bank has one producer
@@ -147,6 +157,7 @@ void DeckMotion::drain (bool presses)
 				case Kind::setLength: motion.setLengthBars (command.bars); break;
 				case Kind::setReversed: motion.setReversed (command.reversed); break;
 				case Kind::setSpeed: motion.setSpeed (command.speed); break;
+				case Kind::setElevation: motion.setElevation (command.elev); break;
 			}
 		}
 	};
@@ -237,7 +248,7 @@ void DeckMotion::fireEvents (const motionlite::Clock& clock, double blockSeconds
 	}
 	for (size_t s = 0; s < (size_t) stems; ++s)
 		if (const auto* event = lastDue[s])
-			motions[s].startEvent (event->shape, event->reversed, event->lengthBars, event->seed, event->speed);
+			motions[s].startEvent (event->shape, event->reversed, event->lengthBars, event->seed, event->speed, event->elev);
 }
 
 void DeckMotion::publish (int stem, const spatial::Pose& pose)
@@ -283,6 +294,11 @@ double DeckMotion::lengthBars (int stem) const
 bool DeckMotion::reversed (int stem) const
 {
 	return validStem (stem) && reversedMirror[(size_t) stem].load (std::memory_order_relaxed);
+}
+
+motionlite::ElevationMod DeckMotion::elevation (int stem) const
+{
+	return validStem (stem) ? elevationMirror[(size_t) stem] : motionlite::ElevationMod {};
 }
 
 double DeckMotion::speed (int stem) const
