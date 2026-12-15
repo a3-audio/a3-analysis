@@ -27,12 +27,12 @@ namespace
 		return names[(int) shape];
 	}
 
-	sections::StemRoles rolesOf (const StemSet& set)
+	std::array<std::string, sections::numStems> namesOf (const StemSet& set)
 	{
 		std::array<std::string, sections::numStems> names;
 		for (size_t s = 0; s < names.size(); ++s)
 			names[s] = set.stemNames[s].toStdString();
-		return sections::rolesFor (names);
+		return names;
 	}
 
 	void dumpSet (const StemSet& set, const std::optional<BeatGrid>& grid, const prepareevents::Options& options,
@@ -50,7 +50,9 @@ namespace
 			std::printf ("the stems could not be measured\n");
 			return;
 		}
-		std::printf ("%s", dumptext::barTable (*features, grid->bpm, grid->firstBeat, rolesOf (set)).c_str());
+		const auto names = namesOf (set);
+		const auto roles = sections::rolesFor (names);
+		std::printf ("%s%s", dumptext::stemLegend (names, roles).c_str(), dumptext::barTable (*features, grid->bpm, grid->firstBeat, roles).c_str());
 
 		const auto result = prepareevents::prepareShots (set, grid, prepareevents::seedNameFor (set.firstFile()), {}, options, formats);
 		std::printf ("shots (%zu):\n", result.shots.size());

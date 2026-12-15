@@ -87,3 +87,17 @@ TEST (DumpText, NoGridIsOneLineSayingSo)
 	ASSERT_EQ (lines.size (), 1u);
 	EXPECT_NE (lines[0].find ("no grid"), std::string::npos);
 }
+
+TEST (DumpText, ALegendNamesEachSlotAndTheRolesTheRulesGiveIt)
+{
+	const std::array<std::string, sections::numStems> names { "low", "tops", "music", "vocals" };
+	const auto legend = dumptext::stemLegend (names, sections::StemRoles { 1, 0 });
+	EXPECT_EQ (legend, "stems: s0=low [bass]  s1=tops [drums]  s2=music  s3=vocals\n");
+}
+
+TEST (DumpText, ALegendKeepsAnEmptyNameVisibleAndOneSlotBothRoles)
+{
+	const std::array<std::string, sections::numStems> names { "mix", "", "", "" };
+	const auto legend = dumptext::stemLegend (names, sections::oneMixRoles);
+	EXPECT_EQ (legend, "stems: s0=mix [drums bass]  s1=?  s2=?  s3=?\n");
+}

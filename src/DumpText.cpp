@@ -71,6 +71,19 @@ namespace dumptext
 		}
 	}
 
+	std::string stemLegend (const std::array<std::string, sections::numStems>& names, sections::StemRoles roles)
+	{
+		std::string text = "stems:";
+		for (int s = 0; s < sections::numStems; ++s)
+		{
+			text += (s == 0 ? " s" : "  s") + std::to_string (s) + "=" + (names[(size_t) s].empty () ? "?" : names[(size_t) s]);
+			const bool drums = roles.drums == s, bass = roles.bass == s;
+			if (drums || bass)
+				text += std::string (" [") + (drums ? "drums" : "") + (drums && bass ? " " : "") + (bass ? "bass" : "") + "]";
+		}
+		return text + "\n";
+	}
+
 	std::string barTable (const sections::Features& features, double bpm, double firstBeat, sections::StemRoles roles)
 	{
 		if (bpm <= 0.0)
