@@ -1450,7 +1450,8 @@ TEST (TheRulesV4OnContent, TheRulesNeverPlaceAQuarterBar) { theRulesNeverPlaceAQ
 TEST (TheRulesV4OnContent, RuleSetV4NeedsTheAnalysisAndSelectsRulesV4)
 {
 	EXPECT_TRUE (needsAnalysis (RuleSet::v4));
-	const auto& track = contentTracks()[0];
+	const auto tracks = contentTracks();   // a reference into the returned vector would outlive it
+	const auto& track = tracks[0];
 	EXPECT_EQ (rulesV4 (trackBars * 4.0, track.bars, 120.0), rulesFor (RuleSet::v4, trackBars * 4.0, &track.bars, 120.0));
 	EXPECT_TRUE (rulesFor (RuleSet::v4, trackBars * 4.0, nullptr, 120.0).empty()) << "no bars, no events, as v2 and v3";
 }
