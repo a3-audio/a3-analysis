@@ -20,7 +20,18 @@ namespace eventrules
 	enum class Shape { orbit, ping, rise, scat };
 	const char* shapeName (Shape);
 
-	// The Python's event dict: active, origin "prepared" and no speed are implied.
+	// A shot's height modulation, as motionlite::ElevationMod has it (kept apart so the rules stay free of the
+	// players' headers): nothing set is the shape's own height. Only rules v4 sets one.
+	struct Height
+	{
+		std::optional<float> base, depth;
+		double rate = 1.0;
+		bool invert = false;
+		bool operator== (const Height& o) const { return base == o.base && depth == o.depth && rate == o.rate && invert == o.invert; }
+		bool operator!= (const Height& o) const { return ! (*this == o); }
+	};
+
+	// The Python's event dict: active and origin "prepared" are implied. v1 to v3 leave speed and height as they are.
 	struct Shot
 	{
 		int stem = 0;
@@ -29,9 +40,12 @@ namespace eventrules
 		double bars = 4.0;
 		bool reversed = false;
 		std::uint64_t seed = 0;   // 0 until prepareShots sets it
+		double speed = 1.0;       // the tempo step, x1/4 to x4
+		Height height;
 		bool operator== (const Shot& o) const
 		{
-			return stem == o.stem && beat == o.beat && shape == o.shape && bars == o.bars && reversed == o.reversed && seed == o.seed;
+			return stem == o.stem && beat == o.beat && shape == o.shape && bars == o.bars && reversed == o.reversed && seed == o.seed
+				&& speed == o.speed && height == o.height;
 		}
 		bool operator!= (const Shot& o) const { return ! (*this == o); }
 	};
@@ -64,13 +78,15 @@ namespace eventrules
 	std::vector<std::pair<int, int>> soundStretches (const Bars&, int stem, int minBars = carryMinBars);
 	// Per stem, a lap starting where the stem's last one ended turns the other way; the rest go forward.
 	void alternatePerStem (std::vector<Shot>&);
-	// RULES_V3's decision on the given passages and drum gaps, and RULES_V3 on what it finds.
+	// RULES_V3's decision on the given passages and drum gaps, and RULES_V3 on what it finds. `rolls` (rules v4) are
+	// wished for before any passage's shot and held to the same caps; none is v3.
 	std::vector<Shot> eventsFromRoles (const std::vector<Passage>&, const Bars&, double lengthBeats, double bpm,
-									   const std::vector<Gap>& gaps = {});
+									   const std::vector<Gap>& gaps = {}, const std::vector<Shot>& rolls = {});
 	std::vector<Shot> rulesV3 (double lengthBeats, const Bars&, double bpm);
 
 	// RULES_V4 (2026-12-15), the content rules of A3 Tunes' auto 3D events: it grows beside v3, which stays as the
-	// Python holds it. Step 1: it is v3 (a test pins that), so nothing moves until a later step changes it.
+	// Python holds it. It is v3 plus the roll finder (Rolls.h): the tops follow every roll found, stage by stage, and
+	// where no roll is found (or the bars carry no attacks) it places exactly what v3 places.
 	std::vector<Shot> rulesV4 (double lengthBeats, const Bars&, double bpm);
 
 	enum class RuleSet { v1, v2, v3, v4 };

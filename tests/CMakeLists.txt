@@ -27,6 +27,7 @@ add_executable(a3-analysis-tests
     EventRulesNumeric.cpp
     EventRulesPassages.cpp
     EventRulesPrepare.cpp
+    EventRulesRolls.cpp
     EventRulesRules.cpp
     EventRulesRulesGolden.cpp
     EventSaveTarget.cpp
@@ -140,5 +141,6 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.h ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.h ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/RuleConstants.h
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Rolls.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rolls.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.h ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.cpp)

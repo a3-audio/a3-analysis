@@ -301,7 +301,11 @@ namespace prepareevents
 		}
 		e.lengthBars = shot.bars;
 		e.reversed = shot.reversed;
-		e.speed = motionlite::defaultSpeed;
+		e.speed = shot.speed;
+		e.elev.base = shot.height.base;
+		e.elev.depth = shot.height.depth;
+		e.elev.rate = shot.height.rate;
+		e.elev.invert = shot.height.invert;
 		e.seed = shot.seed;
 		e.active = true;
 		e.origin = stemevents::Origin::prepared;

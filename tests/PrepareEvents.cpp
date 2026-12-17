@@ -584,6 +584,26 @@ TEST (PrepareConversions, AShotIsAnActivePreparedEventAtTheBaseSpeed)
 	}
 }
 
+TEST (PrepareConversions, AShotOfRulesV4CarriesItsSpeedAndHeight)
+{
+	eventrules::Shot shot { 1, 180.0, eventrules::Shape::scat, 2.0, false, 7 };
+	shot.speed = 4.0;
+	shot.height.depth = 30.0f;
+	shot.height.rate = 2.0;
+	const auto e = prepareevents::toStemEvent (shot);
+	EXPECT_EQ (4.0, e.speed);
+	EXPECT_FALSE (e.elev.base.has_value());
+	EXPECT_EQ (std::optional<float> (30.0f), e.elev.depth);
+	EXPECT_EQ (2.0, e.elev.rate);
+	EXPECT_FALSE (e.elev.invert);
+
+	const auto a = prepareevents::toA3tEvent (shot);
+	EXPECT_EQ (4.0, a.speed);
+	EXPECT_EQ (std::optional<double> (30.0), a.elevDepth);
+	EXPECT_EQ (2.0, a.elevRate);
+	EXPECT_FALSE (a.elevBase.has_value());
+}
+
 // --- against the Python: tests/golden/prepare.json ---------------------------------------------------
 
 namespace

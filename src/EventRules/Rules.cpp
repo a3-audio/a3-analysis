@@ -11,6 +11,7 @@
 #include "Constants.h"
 #include "Numeric.h"
 #include "RuleConstants.h"
+#include "Rolls.h"
 
 namespace eventrules
 {
@@ -639,12 +640,13 @@ namespace eventrules
 		// --- v3: a role per slot ---------------------------------------------------------------------
 
 		// The reasons a v3 shot is wished for; ROLE_PRIORITY gives each its rank.
-		enum class WishKind { build, highs, hats, entry, vocalCarry, brk, turn, musicCarry, gap, phrase, present };
+		enum class WishKind { roll, build, highs, hats, entry, vocalCarry, brk, turn, musicCarry, gap, phrase, present };
 
 		int rolePriority (WishKind kind)
 		{
 			switch (kind)
 			{
+				case WishKind::roll: return -1;   // v4: a roll is the music's own reason, before any passage's
 				case WishKind::build: return 0;
 				case WishKind::highs:
 				case WishKind::hats: return 1;
@@ -1071,10 +1073,12 @@ namespace eventrules
 	}
 
 	std::vector<Shot> eventsFromRoles (const std::vector<Passage>& found, const Bars& bars, double lengthBeats, double bpm,
-									   const std::vector<Gap>& gaps)
+									   const std::vector<Gap>& gaps, const std::vector<Shot>& rolls)
 	{
 		const auto plan = rolePlan (found, bars, bpm);
 		std::vector<Wish> wishes;
+		for (const auto& s : rolls)
+			wishes.push_back (wish (WishKind::roll, {}, s));
 		for (int index = 0; index < (int) found.size(); ++index)
 			append (wishes, passageWishes (index, found[(size_t) index], plan));
 		append (wishes, carryWishes (plan, wishes));
@@ -1120,7 +1124,13 @@ namespace eventrules
 
 	std::vector<Shot> rulesV4 (double lengthBeats, const Bars& bars, double bpm)
 	{
-		return rulesV3 (lengthBeats, bars, bpm);
+		const auto found = findAllPassages (bars);
+		const auto gaps = findGaps (bars);
+		std::vector<Shot> rolls;
+		for (const auto& roll : findRolls (bars, found, gaps, bpm))
+			for (const auto& s : rollShots (roll))
+				rolls.push_back (s);
+		return eventsFromRoles (found, bars, lengthBeats, bpm, gaps, rolls);
 	}
 
 	bool needsAnalysis (RuleSet rules)

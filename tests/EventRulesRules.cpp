@@ -25,7 +25,13 @@ namespace eventrules
 	void PrintTo (const Shot& s, std::ostream* os)
 	{
 		*os << "(" << s.stem << ", " << s.beat << ", " << shapeName (s.shape) << ", " << s.bars << ", "
-			<< (s.reversed ? "rev" : "fwd") << ")";
+			<< (s.reversed ? "rev" : "fwd");
+		if (s.speed != 1.0)
+			*os << ", x" << s.speed;
+		if (s.height != Height {})
+			*os << ", height " << s.height.base.value_or (-1.0f) << "/" << s.height.depth.value_or (-1.0f) << " x" << s.height.rate
+				<< (s.height.invert ? " inverted" : "");
+		*os << ")";
 	}
 }
 
@@ -1429,11 +1435,11 @@ TEST (TheRulesV3OnContent, NoEventOutlastsItsSoundByTheBridgedRule)
 		EXPECT_EQ (0, overruns (o.events, o.bars, SoundRule::bridged)) << o.name;
 }
 
-// --- TheRulesV4OnContent: v4 starts as v3 and keeps v2's hard rules (2026-12-15) ------------------
-// Step 1 of rules v4: the set exists and selects, and nothing moves yet. Later steps change what it places;
-// these properties then hold it to the same hard rules.
+// --- TheRulesV4OnContent: v4 is v3 without attacks and keeps v2's hard rules (2026-12-15) ----------
+// These tracks carry no attacks per beat, so v4 finds no roll (EventRulesRolls.cpp) and places what v3 places;
+// the properties hold it to the same hard rules.
 
-TEST (TheRulesV4OnContent, StartsAsExactlyRulesV3)
+TEST (TheRulesV4OnContent, WithoutAttacksItIsExactlyRulesV3)
 {
 	for (const auto& track : contentTracks())
 		EXPECT_EQ (rulesV3 (trackBars * 4.0, track.bars, 120.0), rulesV4 (trackBars * 4.0, track.bars, 120.0)) << track.name;
