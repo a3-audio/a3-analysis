@@ -6,7 +6,8 @@
 //   a3-analysis-dump <library> --cache <analysis.xml> [--match <text>] [--rules v1|v2|v3|v4]
 //       every loose or NI set below <library> whose first stem file's name contains <text> (all without
 //       --match): the bar table (section, attacks per beat and level of each stem, dumptext::barTable),
-//       then the shots the rules would prepare (a dry run: nothing is written).
+//       then the shots the rules would prepare (a dry run: nothing is written), with a speed and height where v4's
+//       roll finder set them.
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <array>
@@ -57,8 +58,15 @@ namespace
 		const auto result = prepareevents::prepareShots (set, grid, prepareevents::seedNameFor (set.firstFile()), {}, options, formats);
 		std::printf ("shots (%zu):\n", result.shots.size());
 		for (const auto& shot : result.shots)
-			std::printf ("  stem %d beat %7.2f  %-5s %g bars%s\n", shot.stem, shot.beat, shapeName (shot.shape), shot.bars,
+		{
+			std::printf ("  stem %d beat %7.2f  %-5s %g bars%s", shot.stem, shot.beat, shapeName (shot.shape), shot.bars,
 						 shot.reversed ? " reversed" : "");
+			if (shot.speed != 1.0)
+				std::printf ("  x%g", shot.speed);   // rules v4's rolls
+			if (shot.height.depth)
+				std::printf ("  height +%g x%g", (double) *shot.height.depth, shot.height.rate);
+			std::printf ("\n");
+		}
 	}
 
 	int usage()
