@@ -4,11 +4,18 @@
 // Pure: no JUCE, testable. A grid is beats at firstBeat + n * 60 / bpm, and
 // the bar counts from firstBeat: that beat is the downbeat (1 of 4).
 //
-// Every edit keeps the result's firstBeat in [0, one bar), moved by whole
-// bars, so the downbeat it defines stays where it is.
+// Every edit keeps the result's firstBeat in [-startReach, one bar -
+// startReach), moved by whole bars, so the downbeat it defines stays where it
+// is.
 namespace GridEdit
 {
 	constexpr int beatsPerBar = 4;
+
+	// A downbeat this little before 0 s is the first bar's one: the track was
+	// cut to start on it, and the analysis puts it a few ms early (two hops of
+	// the tempo analysis). Counted from a bar later, every bar number --
+	// phrases, rules, loops -- would be one too high.
+	constexpr double startReach = 0.025;
 
 	struct Grid
 	{
@@ -16,7 +23,7 @@ namespace GridEdit
 		double firstBeat = 0.0;
 	};
 
-	// firstBeat moved by whole bars into [0, one bar).
+	// firstBeat moved by whole bars into [-startReach, one bar - startReach).
 	Grid normalised (Grid grid);
 
 	// The whole grid later (+) or earlier (-) by `seconds`: the jog wheel,

@@ -1,5 +1,7 @@
 #include "BarPhase.h"
 
+#include "GridEdit.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -586,9 +588,7 @@ namespace BarPhase
 	double firstDownbeat (double bpm, double beatPhase, int offset)
 	{
 		const auto beatLength = 60.0 / bpm;
-		const auto bar = beatsPerBar * beatLength;
 		const auto firstBeat = beatPhase - std::floor (beatPhase / beatLength) * beatLength;
-		const auto downbeat = firstBeat + offset * beatLength;
-		return downbeat - std::floor (downbeat / bar) * bar;
+		return GridEdit::normalised ({ bpm, firstBeat + offset * beatLength }).firstBeat;
 	}
 }

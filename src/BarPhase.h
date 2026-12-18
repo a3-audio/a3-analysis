@@ -34,7 +34,8 @@ namespace BarPhase
 
 	struct Result
 	{
-		// The earliest downbeat at or after 0 s: within the first bar.
+		// The first bar's one: the earliest downbeat at or after 0 s, or one
+		// just before it (GridEdit::startReach).
 		double firstDownbeat = 0.0;
 		bool movedHalfABeat = false;
 		// Of the (moved) grid's beats, the earliest at or after 0 s is beat
@@ -55,7 +56,7 @@ namespace BarPhase
 	double foundAgain (const Stems& stems, double bpm, double firstBeat,
 					   const std::function<bool()>& shouldAbort = [] { return false; });
 
-	// The earliest downbeat at or after 0 s, when beat `offset` (counted from
-	// the earliest beat at or after 0 s) is a one: within the first bar.
+	// The first bar's one, when beat `offset` (counted from the earliest beat
+	// at or after 0 s) is a one: GridEdit::normalised's range.
 	double firstDownbeat (double bpm, double beatPhase, int offset);
 }

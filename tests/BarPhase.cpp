@@ -88,6 +88,30 @@ TEST (BarPhase, TheFirstDownbeatIsWithinTheFirstBar)
 	EXPECT_NEAR (BarPhase::firstDownbeat (bpm, -0.25, 1), 0.75, 1e-9) << "beat 0 is the earliest at or after 0 s";
 }
 
+// A track cut to start on its one: the analysis puts that one a few ms
+// before 0 s. It is still the first bar's one, or every bar count (phrases,
+// rules, loops) starts a bar late.
+TEST (BarPhase, ADownbeatJustBeforeTheStartIsTheFirstBar)
+{
+	// Beat 3 of the grid's beats from 0.494 s is a one: so is -0.006 s.
+	EXPECT_NEAR (BarPhase::firstDownbeat (bpm, 0.494, 3), -0.006, 1e-9);
+	EXPECT_NEAR (BarPhase::firstDownbeat (bpm, 10.494, 3), -0.006, 1e-9) << "named by a later beat, the same one";
+	EXPECT_NEAR (BarPhase::firstDownbeat (bpm, 0.4, 3), 1.9, 1e-9) << "a tenth before the start: the next bar is the first";
+}
+
+TEST (BarPhase, ATrackThatStartsOnItsOneKeepsThatBar)
+{
+	// The ones at -0.006 s + n bars, accented by a bass note; the kick on every beat.
+	constexpr double one = -0.006;
+	auto drums = silence(), bass = silence();
+	for (double at = one + beat; at < length - beat; at += beat)
+		addKick (drums, at);
+	for (double at = one + 4 * beat; at < length - beat; at += 4 * beat)
+		addTone (bass, at, 55.0, 0.9 * beat, 0.6, 0.3);
+
+	EXPECT_NEAR (detectedDownbeat (stemsOf (std::move (drums), std::move (bass), {}), one + beat), one, 1e-6);
+}
+
 TEST (BarPhase, SilenceIsNoEvidenceAndNoCrash)
 {
 	const auto result = BarPhase::find (stemsOf ({}, {}, {}), bpm, firstGridBeat, BarPhase::Beats::ontoTheKick);

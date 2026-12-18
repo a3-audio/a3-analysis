@@ -9,7 +9,7 @@ namespace GridEdit
 		if (grid.bpm <= 0.0)
 			return grid;
 		const auto bar = beatsPerBar * 60.0 / grid.bpm;
-		grid.firstBeat -= std::floor (grid.firstBeat / bar) * bar;
+		grid.firstBeat -= std::floor ((grid.firstBeat + startReach) / bar) * bar;
 		return grid;
 	}
 

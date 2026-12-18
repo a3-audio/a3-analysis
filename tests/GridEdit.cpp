@@ -18,6 +18,14 @@ TEST (GridEdit, FirstBeatStaysWithinTheFirstBar)
 	EXPECT_NEAR (GridEdit::normalised ({ 120.0, 0.0 }).firstBeat, 0.0, 1e-9);
 }
 
+TEST (GridEdit, ADownbeatJustBeforeTheStartStaysTheFirstBar)
+{
+	EXPECT_NEAR (GridEdit::normalised ({ 120.0, -0.006 }).firstBeat, -0.006, 1e-9) << "the track starts on it";
+	EXPECT_NEAR (GridEdit::normalised ({ 120.0, 1.994 }).firstBeat, -0.006, 1e-9) << "a bar after it: the same downbeat";
+	EXPECT_NEAR (GridEdit::normalised ({ 120.0, -0.1 }).firstBeat, 1.9, 1e-9) << "further before: a bar on";
+	EXPECT_NEAR (GridEdit::shift ({ 120.0, -0.006 }, 0.004).firstBeat, -0.002, 1e-9) << "a jog keeps it there";
+}
+
 TEST (GridEdit, TheJogShiftsTheWholeGrid)
 {
 	EXPECT_NEAR (GridEdit::shift (at120, 0.01).firstBeat, 0.26, 1e-9);
