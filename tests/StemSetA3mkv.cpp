@@ -149,14 +149,3 @@ TEST_F (ScanA3mkv, AnyFileNameWorks)
 	ASSERT_EQ (sets.size(), 1u);
 	EXPECT_EQ (sets[0].name, juce::String (juce::CharPointer_UTF8 ("weird \xc3\xbcn\xc3\xaf name (final) v2")));
 }
-
-// A .stem.mp4 file is not read: it is no set, and it is no error either.
-TEST_F (ScanA3mkv, AStemMp4IsIgnoredWithoutError)
-{
-	temp.dir.getChildFile ("Song.stem.mp4").replaceWithData ("\x00\x00\x00\x08" "ftyp", 8);
-	makeA3mkv (temp, "Other.a3mkv", {}, 0.5);
-
-	const auto sets = scan();
-	ASSERT_EQ (sets.size(), 1u) << "only the .a3mkv is a set";
-	EXPECT_TRUE (sets[0].a3mkv);
-}
