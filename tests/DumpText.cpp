@@ -91,8 +91,15 @@ TEST (DumpText, NoGridIsOneLineSayingSo)
 TEST (DumpText, ALegendNamesEachSlotAndTheRolesTheRulesGiveIt)
 {
 	const std::array<std::string, sections::numStems> names { "low", "tops", "music", "vocals" };
-	const auto legend = dumptext::stemLegend (names, sections::StemRoles { 1, 0 });
+	const auto legend = dumptext::stemLegend (names, sections::StemRoles { 1, 0, 1 });
 	EXPECT_EQ (legend, "stems: s0=low [bass]  s1=tops [drums]  s2=music  s3=vocals\n");
+}
+
+TEST (DumpText, ALegendNamesTheAttacksWhereTheyAreNotTheDrums)
+{
+	const std::array<std::string, sections::numStems> names { "low", "tops", "music", "vocals" };
+	const auto legend = dumptext::stemLegend (names, sections::rolesFor (names));
+	EXPECT_EQ (legend, "stems: s0=low [drums bass]  s1=tops [attacks]  s2=music  s3=vocals\n");
 }
 
 TEST (DumpText, ALegendKeepsAnEmptyNameVisibleAndOneSlotBothRoles)

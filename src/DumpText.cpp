@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 namespace dumptext
 {
@@ -77,9 +78,19 @@ namespace dumptext
 		for (int s = 0; s < sections::numStems; ++s)
 		{
 			text += (s == 0 ? " s" : "  s") + std::to_string (s) + "=" + (names[(size_t) s].empty () ? "?" : names[(size_t) s]);
-			const bool drums = roles.drums == s, bass = roles.bass == s;
-			if (drums || bass)
-				text += std::string (" [") + (drums ? "drums" : "") + (drums && bass ? " " : "") + (bass ? "bass" : "") + "]";
+			std::vector<std::string> marks;
+			if (roles.drums == s)
+				marks.push_back ("drums");
+			if (roles.bass == s)
+				marks.push_back ("bass");
+			if (roles.onsets == s && roles.onsets != roles.drums)
+				marks.push_back ("attacks");
+			if (marks.empty())
+				continue;
+			text += " [";
+			for (size_t m = 0; m < marks.size(); ++m)
+				text += (m > 0 ? " " : "") + marks[m];
+			text += "]";
 		}
 		return text + "\n";
 	}

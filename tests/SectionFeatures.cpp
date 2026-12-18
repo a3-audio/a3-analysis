@@ -118,6 +118,58 @@ TEST (SectionFeatures, TheStemsByNameElseByOrder)
 	EXPECT_EQ (shuffled.bass, 1);
 }
 
+// Demucs' names: the drums give both the level and the attacks.
+TEST (SectionFeatures, DemucsNamesTakeTheAttacksFromTheDrums)
+{
+	const auto demucs = sections::rolesFor ({ "drums", "bass", "other", "vocals" });
+	EXPECT_EQ (demucs.onsets, 0);
+
+	const auto shuffled = sections::rolesFor ({ "Vocals", "Bass", "Drums", "Other" });
+	EXPECT_EQ (shuffled.onsets, 2);
+
+	const auto numbered = sections::rolesFor ({ "001", "002", "003", "004" });
+	EXPECT_EQ (numbered.onsets, 0);
+}
+
+// The separator's own split: low (kick and bass), tops (hats, snares,
+// percussion, leads), music, vocals. The floor is the low stem -- it goes
+// in the breakdown and is full in the drop -- and the attacks a build rolls
+// up are in the tops.
+TEST (SectionFeatures, LowAndTopsGiveTheFloorAndTheAttacks)
+{
+	const auto space4 = sections::rolesFor ({ "low", "tops", "music", "vocals" });
+	EXPECT_EQ (space4.drums, 0);
+	EXPECT_EQ (space4.bass, 0) << "the low stem holds the bass, not the tops";
+	EXPECT_EQ (space4.onsets, 1);
+
+	const auto upper = sections::rolesFor ({ "Vocals", "Tops", "Music", "Low" });
+	EXPECT_EQ (upper.drums, 3);
+	EXPECT_EQ (upper.bass, 3);
+	EXPECT_EQ (upper.onsets, 1);
+
+	const auto notAWord = sections::rolesFor ({ "flow", "stops", "yellow", "below" });
+	EXPECT_EQ (notAWord.drums, 0) << "low and tops as words, not inside one";
+	EXPECT_EQ (notAWord.bass, 1);
+	EXPECT_EQ (notAWord.onsets, 0);
+}
+
+TEST (SectionFeatures, TheAttacksComeFromTheirOwnStem)
+{
+	sections::Features features;
+	features.hopSeconds = synthetic::beat;
+	features.frames.resize (4);
+	for (auto& frame : features.frames)
+	{
+		frame.rms = { 0.5f, 0.1f, 0.0f, 0.0f };
+		frame.onsets = { 0.0f, 2.0f, 0.0f, 0.0f };
+	}
+	const auto bars = sections::barLevels (features, synthetic::bpm, 0.0, sections::StemRoles { 0, 0, 1 });
+	ASSERT_EQ (bars.size(), 1u);
+	EXPECT_NEAR (bars[0].drums, 0.5f, 1e-6f);
+	EXPECT_NEAR (bars[0].bass, 0.5f, 1e-6f);
+	EXPECT_NEAR (bars[0].drumOnsetsPerBeat, 2.0f, 1e-4f);
+}
+
 // Real analysed grids never put the downbeat on a 10 ms slice boundary.
 TEST (SectionFeatures, TheKickOnAnOffSliceDownbeatCounts)
 {

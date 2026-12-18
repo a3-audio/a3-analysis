@@ -73,12 +73,17 @@ namespace sections
 	std::string encode (const Features& features);
 	std::optional<Features> decode (const std::string& text);
 
-	// Which stem is the drums and which the bass: by name where the names
-	// say so ("drums", "kick" / "bass"), else the stem creator's order
-	// (1 drums, 2 bass, 3 other, 4 vocals) -- never both on one stem.
+	// Which stem is the drums and which the bass, and whose attacks a build
+	// is counted in: by name where the names say so ("drums", "kick" /
+	// "bass"), else the stem creator's order (1 drums, 2 bass, 3 other,
+	// 4 vocals) -- never both on one stem -- with the attacks the drums'.
+	// The separator's own split (low, tops, music, vocals) names neither:
+	// the low stem (kick and bass) is both drums and bass -- the floor that
+	// goes in a breakdown and is full in a drop -- and the attacks are the
+	// tops' (hats, snares, percussion), where a build's roll is.
 	struct StemRoles
 	{
-		int drums = 0, bass = 1;
+		int drums = 0, bass = 1, onsets = 0;
 	};
 
 	StemRoles rolesFor (const std::array<std::string, numStems>& stemNames);
@@ -90,7 +95,7 @@ namespace sections
 	// a full one the drop). The tempo (TempoAnalysis) and the downbeat
 	// (BarPhase, which reads slot 1 as its drums) read the same fold.
 	void foldIntoOneMix (std::array<std::vector<float>, numStems>& stems);
-	inline constexpr StemRoles oneMixRoles { 0, 0 };
+	inline constexpr StemRoles oneMixRoles { 0, 0, 0 };
 
 	struct BarLevels
 	{

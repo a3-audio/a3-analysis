@@ -185,6 +185,38 @@ namespace sections
 			std::transform (name.begin(), name.end(), name.begin(), [] (unsigned char c) { return (char) std::tolower (c); });
 			return name.find (word) != std::string::npos;
 		}
+
+		bool hasWord (const std::string& name, const char* word)
+		{
+			std::string lower;
+			for (const auto c : name)
+				lower += std::isalnum ((unsigned char) c) ? (char) std::tolower ((unsigned char) c) : ' ';
+			std::istringstream words (lower);
+			std::string each;
+			while (words >> each)
+				if (each == word)
+					return true;
+			return false;
+		}
+
+		std::optional<int> stemWithWord (const std::array<std::string, numStems>& stemNames, const char* word)
+		{
+			for (int s = 0; s < numStems; ++s)
+				if (hasWord (stemNames[(size_t) s], word))
+					return s;
+			return std::nullopt;
+		}
+
+		// The separator's split names no drums and no bass: the low stem
+		// carries kick and bass together, the tops the hats and snares.
+		std::optional<StemRoles> floorAndTops (const std::array<std::string, numStems>& stemNames)
+		{
+			const auto low = stemWithWord (stemNames, "low");
+			const auto tops = stemWithWord (stemNames, "tops");
+			if (! low || ! tops)
+				return std::nullopt;
+			return StemRoles { *low, *low, *tops };
+		}
 	}
 
 	StemRoles rolesFor (const std::array<std::string, numStems>& stemNames)
@@ -200,6 +232,10 @@ namespace sections
 				bass = s;
 		}
 
+		if (! drums && ! bass)
+			if (const auto split = floorAndTops (stemNames))
+				return *split;
+
 		// A role the names do not give goes by the stem creator's order,
 		// skipping the stem the other role took.
 		const auto firstFree = [] (std::initializer_list<int> order, int taken) {
@@ -211,6 +247,7 @@ namespace sections
 		StemRoles roles;
 		roles.drums = drums ? *drums : firstFree ({ 0, 1, 2, 3 }, bass.value_or (-1));
 		roles.bass = bass ? *bass : firstFree ({ 1, 0, 2, 3 }, roles.drums);
+		roles.onsets = roles.drums;
 		return roles;
 	}
 
@@ -266,7 +303,7 @@ namespace sections
 				squares += value * value;
 			levels.total += std::sqrt (squares);
 
-			levels.drumOnsetsPerBeat += frame.onsets[(size_t) roles.drums];
+			levels.drumOnsetsPerBeat += frame.onsets[(size_t) roles.onsets];
 			++framesInBar[bar];
 		}
 
