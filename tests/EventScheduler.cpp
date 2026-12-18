@@ -525,3 +525,97 @@ TEST (EventScheduler, AJumpsReadAheadStillFiresTheEventAtTheLanding)
 	EXPECT_EQ (play (scheduler, jumpedTo (aBlock + 0.004, 1), events, aBlock), Fired());
 	EXPECT_EQ (play (scheduler, jumpedTo (2 * aBlock + 0.004, 1), events, aBlock), Fired ({ 0 }));
 }
+
+//==============================================================================
+// A start reaches GridEdit::startReach (25 ms) below it, in beats at the grid's
+// tempo: a grid whose first beat lies a few ms before 0 s (bar 1's one, cut a
+// hair early) puts the event at beat 0 just before a play from 0 s.
+namespace
+{
+	constexpr double trackBpm = 139.871;
+	constexpr double firstBeatSeconds = -0.006;
+	const double beatAtZeroSeconds = -firstBeatSeconds * trackBpm / 60.0;   // about 0.014
+	const double oneBlock = 512.0 / 44100.0 * trackBpm / 60.0;               // about 0.027
+
+	motionlite::Clock atTempo (motionlite::Clock clock)
+	{
+		clock.bpm = trackBpm;
+		return clock;
+	}
+}
+
+TEST (EventScheduler, PlayFromZeroSecondsFiresTheEventOnABeatJustBefore)
+{
+	const std::vector<Event> events { at (0.0) };
+	EventScheduler scheduler;
+	fire (scheduler, atTempo (standingAt (beatAtZeroSeconds)), events);
+	EXPECT_EQ (play (scheduler, atTempo (playingAt (beatAtZeroSeconds + oneBlock)), events, oneBlock), Fired ({ 0 }));
+	EXPECT_EQ (play (scheduler, atTempo (playingAt (beatAtZeroSeconds + 2 * oneBlock)), events, oneBlock), Fired());
+}
+
+TEST (EventScheduler, PlayFromABeatAfterTheEventStillDoesNotFireIt)
+{
+	const std::vector<Event> events { at (0.0) };
+	EventScheduler scheduler;
+	fire (scheduler, atTempo (standingAt (1.0 + beatAtZeroSeconds)), events);
+	EXPECT_EQ (play (scheduler, atTempo (playingAt (1.0 + beatAtZeroSeconds + oneBlock)), events, oneBlock), Fired());
+}
+
+// The reach is in seconds: at a slower tempo the same beats are further away.
+TEST (EventScheduler, TheStartsReachIsTwentyFiveMilliseconds)
+{
+	const double reachBeats = 0.025 * trackBpm / 60.0;
+	const std::vector<Event> events { at (8.0) };
+
+	EventScheduler inside;
+	fire (inside, atTempo (standingAt (8.0 + 0.9 * reachBeats)), events);
+	EXPECT_EQ (play (inside, atTempo (playingAt (8.0 + 0.9 * reachBeats + oneBlock)), events, oneBlock), Fired ({ 0 }));
+
+	EventScheduler outside;
+	fire (outside, atTempo (standingAt (8.0 + 1.1 * reachBeats)), events);
+	EXPECT_EQ (play (outside, atTempo (playingAt (8.0 + 1.1 * reachBeats + oneBlock)), events, oneBlock), Fired());
+}
+
+// CUE back to 0 s while playing: a jump whose landing lies a hair after the event.
+TEST (EventScheduler, AJumpToZeroSecondsFiresTheEventOnABeatJustBefore)
+{
+	const std::vector<Event> events { at (0.0) };
+	EventScheduler scheduler;
+	fire (scheduler, atTempo (playingAt (100.0)), events);
+	play (scheduler, atTempo (playingAt (100.0 + oneBlock)), events, oneBlock);
+	EXPECT_EQ (play (scheduler, atTempo (jumpedTo (beatAtZeroSeconds + oneBlock, 1)), events, oneBlock), Fired());
+	EXPECT_EQ (play (scheduler, atTempo (jumpedTo (beatAtZeroSeconds + 2 * oneBlock, 1)), events, oneBlock), Fired ({ 0 }));
+	EXPECT_EQ (play (scheduler, atTempo (jumpedTo (beatAtZeroSeconds + 3 * oneBlock, 1)), events, oneBlock), Fired());
+}
+
+// A loop set at 0 s: loop-in a hair after the event, which plays in every pass, once.
+TEST (EventScheduler, ALoopFromZeroSecondsFiresTheEventJustBeforeOncePerWrap)
+{
+	const std::vector<Event> events { at (0.0) };
+	const double loopIn = beatAtZeroSeconds, loopOut = beatAtZeroSeconds + 4.0;
+	EventScheduler scheduler;
+	fire (scheduler, atTempo (loopedAt (loopOut - 0.1, 0, loopIn, loopOut)), events);
+	for (std::uint32_t wrap = 1; wrap <= 3; ++wrap)
+	{
+		EXPECT_EQ (fire (scheduler, atTempo (loopedAt (loopIn + 0.05, wrap, loopIn, loopOut)), events), Fired ({ 0 })) << wrap;
+		EXPECT_EQ (fire (scheduler, atTempo (loopedAt (loopIn + 0.1, wrap, loopIn, loopOut)), events), Fired()) << wrap;
+		fire (scheduler, atTempo (loopedAt (loopOut - 0.1, wrap, loopIn, loopOut)), events);
+	}
+}
+
+// The reach is for a start only: what play already counted does not fire again
+// when the deck stands a hair further on (a pause, a nudge) and plays again.
+TEST (EventScheduler, TheStartsReachNeverFiresTwice)
+{
+	const std::vector<Event> events { at (0.0) };
+	EventScheduler scheduler;
+	fire (scheduler, atTempo (standingAt (beatAtZeroSeconds)), events);
+	const double played = beatAtZeroSeconds + oneBlock;
+	EXPECT_EQ (play (scheduler, atTempo (playingAt (played)), events, oneBlock), Fired ({ 0 }));
+	fire (scheduler, atTempo (standingAt (played)), events);
+	EXPECT_EQ (play (scheduler, atTempo (playingAt (played + oneBlock)), events, oneBlock), Fired()) << "PLAY where it stopped";
+	fire (scheduler, atTempo (standingAt (played + oneBlock + 0.001)), events);
+	EXPECT_EQ (play (scheduler, atTempo (playingAt (played + 2 * oneBlock)), events, oneBlock), Fired()) << "nudged while paused";
+	fire (scheduler, atTempo (standingAt (played - 0.002)), events);
+	EXPECT_EQ (play (scheduler, atTempo (playingAt (played + oneBlock)), events, oneBlock), Fired()) << "nudged back while paused";
+}

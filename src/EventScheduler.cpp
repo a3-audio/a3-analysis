@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "EventScheduler.h"
 
+#include "GridEdit.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -29,6 +31,25 @@ namespace stemevents
 		{
 			return beat - (1.0 + blockSlack) * played;
 		}
+
+		// Where a start's window opens: the earliest beat the block can have played
+		// from, or the start's reach below where play most likely began, whichever is lower.
+		double startedFrom (double earliest, double began, double reach)
+		{
+			return std::min (earliest - EventScheduler::startTolerance, began - reach);
+		}
+
+		double passStart (const motionlite::Clock& clock)
+		{
+			return clock.loopBeats->first - EventScheduler::startReach (clock.bpm);
+		}
+	}
+
+	double EventScheduler::startReach (double bpm)
+	{
+		if (! std::isfinite (bpm) || bpm <= 0.0)
+			return startTolerance;
+		return std::max (startTolerance, GridEdit::startReach * bpm / 60.0);
 	}
 
 	int EventScheduler::update (const motionlite::Clock& clock, const Event* events, int count, int* out, int capacity,
@@ -39,7 +60,7 @@ namespace stemevents
 			return 0;
 		if (due->wraps == 0)
 			return collect (due->window, events, count, out, 0, capacity);
-		return collectLoop (due->window, *clock.loopBeats, due->wraps, events, count, out, capacity);
+		return collectLoop (due->window, *clock.loopBeats, passStart (clock), due->wraps, events, count, out, capacity);
 	}
 
 	void EventScheduler::hold (const motionlite::Clock& clock, double blockBeats)
@@ -51,6 +72,7 @@ namespace stemevents
 	{
 		from.reset();
 		landing.reset();
+		counted.reset();
 	}
 
 	// One block on: the window it fires, if live and playing forward. The counters
@@ -70,50 +92,73 @@ namespace stemevents
 
 		const double beat = *clock.beat;
 		const double played = forward (clock) ? std::max (0.0, blockBeats) : 0.0;
+		const double reach = startReach (clock.bpm);
 		// The counter moves before the position does: a jump's block may still read the
 		// old place, so it fires nothing and the block after reads the landing. A jump
 		// wins over a wrap; the hand on the record jumps every block and fires nothing.
 		if (jumped)
 		{
 			landing = Landing { reachedBack (beat, played), beat };
+			counted.reset();
 			return std::nullopt;
 		}
 		if (landing)
-			from = landedAt (*std::exchange (landing, std::nullopt), beat, played) - startTolerance;
+			from = landedAt (*std::exchange (landing, std::nullopt), beat, played, reach);
 		else if (! from)
-			from = reachedBack (beat, played) - startTolerance;   // the first block played from one block back
+			from = startedFrom (reachedBack (beat, played), beat - played, reach);   // the first block played from one block back
 
 		if (! forward (clock))
 		{
-			stand (beat, live);
+			stand (beat, reach, live);
 			return std::nullopt;
 		}
 		if (wraps > 0 && (! clock.loopBeats || clock.loopBeats->second <= clock.loopBeats->first))
 		{
 			from = beat;   // a wrap without the loop's ends cannot be followed: a jump
+			counted.reset();
 			return std::nullopt;
 		}
 		if (! live)
 		{
 			if (wraps > 0)
-				from = clock.loopBeats->first - startTolerance;   // held through a wrap: the loop's head is kept
+				from = passStart (clock);   // held through a wrap: the loop's head is kept
 			return std::nullopt;
 		}
 
 		const Due due { { *from, beat }, wraps };
 		from = beat;
+		remember (due, wraps > 0 ? passStart (clock) : due.window.from);
 		return due;
 	}
 
-	// Standing or playing backwards: forward play starts from here, this beat
-	// included -- unless the last window ended here and has counted it. Held, the
-	// kept start stays, unless the playhead went back behind it.
-	void EventScheduler::stand (double beat, bool live)
+	// What play fired over since it last started: a start within it opens where it
+	// ended, so the start's reach never fires an event twice.
+	void EventScheduler::remember (const Due& due, double passFrom)
+	{
+		const auto [windowFrom, windowTo] = due.window;
+		if (windowTo < windowFrom)
+			counted.reset();
+		else if (due.wraps > 0)
+			counted = Window { passFrom, windowTo };
+		else if (counted && counted->to == windowFrom)
+			counted->to = windowTo;
+		else
+			counted = due.window;
+	}
+
+	// Standing or playing backwards: forward play starts from here, the start's
+	// reach below it included -- unless the last window ended here and has counted
+	// it, or play has counted part of the reach. Held, the kept start stays, unless
+	// the playhead went back behind it.
+	void EventScheduler::stand (double beat, double reach, bool live)
 	{
 		if (beat == *from)
 			return;
-		if (live || beat < *from)
-			from = beat - startTolerance;
+		if (! live && beat >= *from)
+			return;
+		from = beat - reach;
+		if (counted && counted->from <= beat)
+			from = std::max (*from, std::min (counted->to, beat));
 	}
 
 	// The block after a jump reads the landing. If it played on from the jump's
@@ -123,14 +168,14 @@ namespace stemevents
 	// landing (half a block for the resampler's read-ahead).
 	// Otherwise the jump's block read the old place, and only this block played
 	// from the landing.
-	double EventScheduler::landedAt (Landing jump, double beat, double played)
+	double EventScheduler::landedAt (Landing jump, double beat, double played, double reach)
 	{
 		const double moved = beat - jump.beat;
 		if (playedOn (moved, played))
-			return jump.earliest;
+			return startedFrom (jump.earliest, jump.beat - played, reach);
 		if (moved == 0.0)
-			return beat;   // playing, but standing: the stems still decode
-		return reachedBack (beat, played);
+			return startedFrom (beat, beat, reach);   // playing, but standing: the stems still decode
+		return startedFrom (reachedBack (beat, played), beat - played, reach);
 	}
 
 	int EventScheduler::collect (Window window, const Event* events, int count, int* out, int found, int capacity)
@@ -146,12 +191,11 @@ namespace stemevents
 
 	// The tail up to loop-out, wraps - 1 whole passes, then the head from loop-in. An
 	// event at loop-in is in every pass and every head; one at loop-out is in none.
-	// Loop-in is a beat from seconds too: a pass reaches startTolerance below it.
-	int EventScheduler::collectLoop (Window window, std::pair<double, double> loop, std::uint32_t wraps,
+	// Loop-in is a start: a pass reaches `passFrom`, the start's reach below it.
+	int EventScheduler::collectLoop (Window window, std::pair<double, double> loop, double passFrom, std::uint32_t wraps,
 	                                 const Event* events, int count, int* out, int capacity)
 	{
-		const auto [loopIn, loopOut] = loop;
-		const double passFrom = loopIn - startTolerance;
+		const double loopOut = loop.second;
 		int found = collect ({ window.from, loopOut }, events, count, out, 0, capacity);
 
 		for (std::uint32_t pass = 1; pass < wraps && found < capacity; ++pass)
