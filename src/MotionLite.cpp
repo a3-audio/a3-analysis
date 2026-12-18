@@ -74,7 +74,10 @@ namespace motionlite
 			pose.elevation = start + delta * static_cast<float> (r);
 			if (elev.active ())
 				pose.elevation = std::clamp (pose.elevation, 0.0f, maxHeight);
-			pose.width = home.width + (narrowest - home.width) * static_cast<float> (r);
+			// The narrowing follows the climb: a depth of 0 set on purpose (a steady RISE) keeps the width.
+			const bool climbs = ! (elev.depth && *elev.depth == 0.0f);
+			if (climbs)
+				pose.width = home.width + (narrowest - home.width) * static_cast<float> (r);
 			return pose;
 		}
 

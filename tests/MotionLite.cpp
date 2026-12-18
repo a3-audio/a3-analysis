@@ -956,6 +956,22 @@ TEST (MotionLite, InvertRunsTheWaveDownwards)
 	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (45.0f, 20.0f, 1.0, true)), 25.0f, 1e-3f);
 }
 
+// A RISE told to climb nothing (depth 0 set: A3 Tunes' STEADY azimuth with a steady or held height) holds the stem
+// still: it keeps its width too, as the narrowing only follows the climb. An unset depth narrows as RISE always did.
+TEST (MotionLite, RiseWithDepthZeroDoesNotNarrow)
+{
+	for (const auto& m : { mod (std::nullopt, 0.0f), mod (60.0f, 0.0f), mod (std::nullopt, 0.0f, 2.0, true) })
+		for (double t = 0.0; t <= 16.0; t += 0.5)
+		{
+			const auto pose = shapePose (Shape::rise, wideHome, t, 16.0, 0, false, defaultSpeed, m);
+			EXPECT_FLOAT_EQ (pose.width, wideHome.width) << "t " << t;
+			EXPECT_FLOAT_EQ (pose.azimuth, wideHome.azimuth) << "t " << t;
+		}
+	EXPECT_NEAR (shapePose (Shape::rise, wideHome, 12.0, 16.0, 0, false, defaultSpeed, mod (std::nullopt, std::nullopt, 2.0)).width,
+				 riseWidthFraction * wideHome.width, 1e-2f)
+		<< "an unset depth still narrows";
+}
+
 TEST (MotionLite, RiseRateRunsMoreCyclesAcrossTheEvent)
 {
 	const auto twice = mod (20.0f, 40.0f, 2.0);   // a cycle of 8 beats: up over 4, back over 4

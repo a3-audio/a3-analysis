@@ -41,6 +41,7 @@ namespace motionlite
 	// top its width (degrees) is this fraction of the home width, never below
 	// riseMinWidth and never wider than home. A wide stem (the WIDTH knob at half
 	// travel is 180) closes to a point overhead and opens again on the way down.
+	// A RISE with its depth set to 0 does not climb, so it does not narrow either.
 	constexpr float riseWidthFraction = 0.2f, riseMinWidth = 10.0f;
 
 	// The tempo of a shot against the beat, a stem's step: x1/4, x1/2, x1, x2, x4.
