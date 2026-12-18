@@ -15,7 +15,7 @@ namespace motionlite
 		constexpr double minBars = 0.25, maxBars = 8.0, defaultBars = 4.0;
 		constexpr double returnBeats = 1.0;
 		constexpr double minSpeed = 0.25, maxSpeed = 4.0;
-		constexpr float riseTop = 60.0f, scatMaxElevation = 45.0f, maxHeight = 90.0f;
+		constexpr float riseTop = 60.0f, scatMaxElevation = 45.0f, maxHeight = 90.0f, floorHeight = 0.0f;
 
 		// CROSS (Shape::ping; the file and a3-doc keep the word "ping"): the midpoints
 		// between the speakers of the default 4.1 zone, a square at +-45 and +-135
@@ -56,6 +56,10 @@ namespace motionlite
 			return static_cast<double> (splitmix (seed, n) >> 11) * (1.0 / 9007199254740992.0);
 		}
 
+		// The wave stays between the floor and the zenith; a start below the floor (a position below the horizon) is
+		// the stem's own: the wave goes no lower than it, but does not lift it to the floor either.
+		float boundedWave (float elevation, float start) { return std::clamp (elevation, std::min (floorHeight, start), maxHeight); }
+
 		// RISE: `rate` cycles across the shot, each up over all but its last (at most) four beats and back down over those.
 		// Its own start and top are the home height and riseTop unless the modulation names them.
 		spatial::Pose risePose (const spatial::Pose& home, double t, double length, const ElevationMod& elev)
@@ -73,7 +77,7 @@ namespace motionlite
 			auto pose = home;
 			pose.elevation = start + delta * static_cast<float> (r);
 			if (elev.active ())
-				pose.elevation = std::clamp (pose.elevation, 0.0f, maxHeight);
+				pose.elevation = boundedWave (pose.elevation, start);
 			// The narrowing follows the climb: a depth of 0 set on purpose (a steady RISE) keeps the width.
 			const bool climbs = ! (elev.depth && *elev.depth == 0.0f);
 			if (climbs)
@@ -89,7 +93,7 @@ namespace motionlite
 			const float start = shape == Shape::scat ? pose.elevation : elev.base.value_or (pose.elevation);
 			const double wave = 0.5 - 0.5 * std::cos (2.0 * pi * elev.rate * t / length);
 			const float depth = elev.depth.value_or (0.0f) * (elev.invert ? -1.0f : 1.0f);
-			pose.elevation = std::clamp (start + depth * static_cast<float> (wave), 0.0f, maxHeight);
+			pose.elevation = boundedWave (start + depth * static_cast<float> (wave), start);
 		}
 
 		// Reversed runs the cycle backwards from the front: front, right, left, back.

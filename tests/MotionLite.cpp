@@ -1008,6 +1008,24 @@ TEST (MotionLite, TheWaveStaysBetweenTheFloorAndTheZenith)
 	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (10.0f, 30.0f, 1.0, true)), 0.0f, 1e-3f);
 }
 
+// A start position below the horizon (A3 Tunes' START POSITION, -90..90) is the stem's own: the floor bounds the
+// wave, not the start. STEADY (depth 0) holds it there, a wave rises from it, an inverted one goes no lower.
+TEST (MotionLite, AStartBelowTheHorizonKeepsItsHeight)
+{
+	const spatial::Pose below { 30.0f, -40.0f, 60.0f };
+	const auto steady = mod (std::nullopt, 0.0f);
+	for (const auto shape : { Shape::orbit, Shape::ping, Shape::rise })
+		for (double t : { 0.0, 3.0, 8.0, 13.0 })
+			EXPECT_NEAR (shapePose (shape, below, t, 16.0, 0, false, defaultSpeed, steady).elevation, -40.0f, 1e-3f)
+				<< "shape " << (int) shape << " t " << t;
+	EXPECT_NEAR (shapePose (Shape::orbit, below, 8.0, 16.0, 0, false, defaultSpeed, mod (std::nullopt, 30.0f)).elevation,
+				 -10.0f, 1e-3f)
+		<< "LIFT rises from the start";
+	EXPECT_NEAR (shapePose (Shape::orbit, below, 8.0, 16.0, 0, false, defaultSpeed, mod (std::nullopt, 30.0f, 1.0, true)).elevation,
+				 -40.0f, 1e-3f)
+		<< "an inverted wave goes no lower than its start";
+}
+
 TEST (MotionLite, ScatKeepsItsRandomHeightAndAddsTheWave)
 {
 	const auto plain = shapePose (Shape::scat, home, 8.0, 16.0, 3).elevation;
