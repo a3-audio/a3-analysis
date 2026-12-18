@@ -150,7 +150,7 @@ TEST_F (ScanA3mkv, AnyFileNameWorks)
 	EXPECT_EQ (sets[0].name, juce::String (juce::CharPointer_UTF8 ("weird \xc3\xbcn\xc3\xaf name (final) v2")));
 }
 
-// NI Stems (.stem.mp4) are not supported: such a file is no set, and it is no error either.
+// A .stem.mp4 file is not read: it is no set, and it is no error either.
 TEST_F (ScanA3mkv, AStemMp4IsIgnoredWithoutError)
 {
 	temp.dir.getChildFile ("Song.stem.mp4").replaceWithData ("\x00\x00\x00\x08" "ftyp", 8);

@@ -5,7 +5,7 @@
 // StemDeck's Python (prepare_events.py), and the two events files held against each other.
 //
 //   a3-analysis-compare-prepared prepare <library> --cache <analysis.xml> [--rules v1|v2|v3] [--replace] [--dry-run]
-//       every loose or NI set below <library> through prepareevents::prepareSet, the grid from the
+//       every loose set below <library> through prepareevents::prepareSet, the grid from the
 //       analysis cache as the Python takes it; one line a set, as the Python prints
 //   a3-analysis-compare-prepared compare <a.a3events.json> <b.a3events.json>
 //       event by event: identical (every field: stem, beat, shape, bars, reversed, seed, speed,

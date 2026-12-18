@@ -43,7 +43,7 @@ juce::File siblingOwning (const juce::File& track, const juce::File& sidecarFile
 
 // A v1 file is on disk under the sidecar's name: nothing in it names this track.
 // Without one there is no collision: the .a3mkv starts its v2 sidecar even
-// beside its source track (an NI set of that name then reads it as newer).
+// beside its source track (a loose set of that name then reads it as newer).
 bool v1OnDisk (const a3t::LoadedSidecar& sidecar)
 {
 	return sidecar.status == a3t::Status::ok && sidecar.sidecar.basedOnUuid.isEmpty();

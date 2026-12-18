@@ -4,7 +4,7 @@
 // A development tool, not a test and not part of the library: what the event rules see of a set, as text.
 //
 //   a3-analysis-dump <library> --cache <analysis.xml> [--match <text>] [--rules v1|v2|v3|v4]
-//       every loose or NI set below <library> whose first stem file's name contains <text> (all without
+//       every loose set below <library> whose first stem file's name contains <text> (all without
 //       --match): the bar table (section, attacks per beat and level of each stem, dumptext::barTable),
 //       then the shots the rules would prepare (a dry run: nothing is written), with a speed and height where v4's
 //       roll finder set them.
