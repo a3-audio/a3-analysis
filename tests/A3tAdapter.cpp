@@ -636,6 +636,97 @@ TEST (A3tAdapter, LaterWidthOnTheSameSlotWinsAndTheListIsCapped)
 }
 
 //==============================================================================
+// A setwidth inside a shot lasts as long as the shot: after it the stem's width is the
+// settings' again, as if a resetwidth stood at the shot's end.
+namespace
+{
+	constexpr float settingsWidth = 60.0f;
+
+	a3t::Event shotOfBars (int stem, double beat, double bars)
+	{
+		auto e = shot (stem, beat);
+		e.bars = bars;
+		return e;
+	}
+
+	a3t::Event resetWidth (int stem, double beat)
+	{
+		auto e = widthEvent (stem, beat, 0.0);
+		e.type = a3t::EventType::resetwidth;
+		return e;
+	}
+
+	float widthOn (const std::vector<a3t::Event>& events, int stem, double beat)
+	{
+		return widthAt (*widthTableFrom (events), stem, beat, settingsWidth);
+	}
+}
+
+TEST (A3tAdapter, AWidthInsideAShotFallsBackAfterTheShotsEnd)
+{
+	const std::vector<a3t::Event> events { shotOfBars (0, 8.0, 2.0), widthEvent (0, 8.0, 120.0) };   // the shot runs 8..16
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 8.0), 120.0f);
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 15.99), 120.0f);
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 16.0), settingsWidth);
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 400.0), settingsWidth) << "not just a moment after: for good";
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 12.0), 120.0f) << "a jump back into the shot finds the width again";
+
+	const auto starts = widthsFrom (events);
+	ASSERT_EQ (starts.size(), 2u) << "the vector form carries the implied reset too";
+	EXPECT_TRUE (starts[1].reset);
+	EXPECT_TRUE (starts[1].implied) << "no event of the file: the editor draws no marker for it";
+	EXPECT_FALSE (starts[0].implied);
+	EXPECT_DOUBLE_EQ (starts[1].beat, 16.0);
+}
+
+TEST (A3tAdapter, AWidthSetWithinAShotEndsWithIt)
+{
+	const std::vector<a3t::Event> events { shotOfBars (2, 0.0, 4.0), widthEvent (2, 6.0, 200.0) };   // 0..16, set at 6
+	EXPECT_FLOAT_EQ (widthOn (events, 2, 10.0), 200.0f);
+	EXPECT_FLOAT_EQ (widthOn (events, 2, 16.0), settingsWidth);
+}
+
+TEST (A3tAdapter, AnExplicitResetBeforeTheShotsEndStillWins)
+{
+	const std::vector<a3t::Event> events { shotOfBars (0, 8.0, 2.0), widthEvent (0, 8.0, 120.0), resetWidth (0, 12.0) };
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 11.0), 120.0f);
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 12.0), settingsWidth);
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 14.0), settingsWidth);
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 20.0), settingsWidth);
+	EXPECT_EQ (widthsFrom (events).size(), 2u) << "nothing implied where the file already resets";
+}
+
+TEST (A3tAdapter, AWidthOutsideEveryShotStaysUntilAReset)
+{
+	const std::vector<a3t::Event> events { shotOfBars (0, 8.0, 2.0), widthEvent (0, 16.0, 120.0), widthEvent (0, 2.0, 90.0) };
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 6.0), 90.0f) << "before the shot";
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 400.0), 120.0f) << "on the shot's end is outside it";
+	EXPECT_FLOAT_EQ (widthOn ({ widthEvent (0, 2.0, 90.0) }, 0, 400.0), 90.0f) << "no shot at all";
+}
+
+TEST (A3tAdapter, TheNextShotsOwnWidthIsNotCancelled)
+{
+	const std::vector<a3t::Event> backToBack { shotOfBars (1, 0.0, 1.0), widthEvent (1, 0.0, 100.0),
+											   shotOfBars (1, 4.0, 1.0), widthEvent (1, 4.0, 200.0) };
+	EXPECT_FLOAT_EQ (widthOn (backToBack, 1, 3.9), 100.0f);
+	EXPECT_FLOAT_EQ (widthOn (backToBack, 1, 4.0), 200.0f);
+	EXPECT_FLOAT_EQ (widthOn (backToBack, 1, 7.9), 200.0f);
+	EXPECT_FLOAT_EQ (widthOn (backToBack, 1, 8.0), settingsWidth);
+
+	const std::vector<a3t::Event> aHairLate { shotOfBars (1, 0.0, 1.0), widthEvent (1, 0.0, 100.0),
+											  shotOfBars (1, 4.0, 1.0), widthEvent (1, 4.0 + 1e-7, 200.0) };
+	EXPECT_FLOAT_EQ (widthOn (aHairLate, 1, 4.0), 200.0f) << "within the start tolerance the next width takes over";
+	EXPECT_FLOAT_EQ (widthOn (aHairLate, 1, 6.0), 200.0f);
+}
+
+TEST (A3tAdapter, AShotEndsOnlyItsOwnStemsWidth)
+{
+	const std::vector<a3t::Event> events { shotOfBars (0, 0.0, 1.0), widthEvent (0, 0.0, 100.0), widthEvent (3, 0.0, 250.0) };
+	EXPECT_FLOAT_EQ (widthOn (events, 0, 8.0), settingsWidth);
+	EXPECT_FLOAT_EQ (widthOn (events, 3, 8.0), 250.0f);
+}
+
+//==============================================================================
 // The fill-into forms: the same answers as the vector forms, into the caller's memory.
 namespace
 {

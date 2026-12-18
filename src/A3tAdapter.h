@@ -43,7 +43,9 @@ namespace a3tadapter
 	std::vector<PositionEvent> positionsFrom (const std::vector<a3t::Event>&);
 
 	// The active setwidth/resetwidth events, as positionsFrom. Widths clamped to 0..360
-	// degrees, a non-finite start value dropped.
+	// degrees, a non-finite start value dropped. A setwidth inside a shot of its stem ends with
+	// the shot: an implied resetwidth stands at the shot's end, unless the stem's next width
+	// event comes up to there (an earlier reset, or the next shot's own width).
 	void widthsFrom (const std::vector<a3t::Event>&, WidthTable&);
 	void widthsFrom (const std::vector<a3t::Event>&, WidthTable&, TableBuffers&);
 	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>&);

@@ -70,6 +70,10 @@ namespace eventmarkers
 			return std::min (trackSeconds, secondsOf (m.beat + beats, firstBeat, bpm));
 		}
 
+		// An event no file holds ends the one before it but draws no marker of its own.
+		bool isImplied (const a3tadapter::PositionEvent&) { return false; }
+		bool isImplied (const a3tadapter::WidthEvent& e) { return e.implied; }
+
 		// How long a set event of a table runs: to the stem's next event of the table (on a later
 		// beat), at least to its path's last point; none for a reset. Tables are not sorted.
 		template <typename Table>
@@ -90,7 +94,8 @@ namespace eventmarkers
 							next = std::min (next, other.beat);
 					m.lengthBeats = std::max (next - e.beat, m.pathBeats);
 				}
-				out.push_back (m);
+				if (! isImplied (e))
+					out.push_back (m);
 			}
 		}
 	}

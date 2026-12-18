@@ -55,6 +55,7 @@ namespace a3tadapter
 		int stem = 0;
 		double beat = 0.0;
 		bool reset = false;   // resetwidth: back to the settings' width
+		bool implied = false; // a reset no file holds: where a shot ends its setwidth (A3tAdapter)
 		float width = 60.0f;
 		int pathStart = 0, pathCount = 0;
 	};

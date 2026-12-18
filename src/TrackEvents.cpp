@@ -97,7 +97,7 @@ void addEvent (Fingerprint& f, const a3tadapter::PositionEvent& e)
 
 void addEvent (Fingerprint& f, const a3tadapter::WidthEvent& e)
 {
-	f.add (e.stem); f.add (e.beat); f.add (e.reset); f.add (e.width); f.add (e.pathStart); f.add (e.pathCount);
+	f.add (e.stem); f.add (e.beat); f.add (e.reset); f.add (e.implied); f.add (e.width); f.add (e.pathStart); f.add (e.pathCount);
 }
 
 void addPoint (Fingerprint& f, const a3tadapter::PathPoint& p) { f.add (p.beat); f.add (p.azimuth); f.add (p.elevation); }

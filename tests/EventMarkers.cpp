@@ -224,6 +224,22 @@ TEST (EventMarkers, PosRunsToTheNextPosEvent)
 	EXPECT_DOUBLE_EQ (eventmarkers::pathEndSeconds (*pos, 40.0, 120.0, 300.0), 46.0);
 }
 
+// The reset a shot's end implies (A3tAdapter) is no event of the file: it draws no marker, but
+// the width before it runs only up to it.
+TEST (EventMarkers, AnImpliedWidthResetEndsTheWidthButDrawsNothing)
+{
+	Tables t;
+	ASSERT_TRUE (t.widths->add (setwidth (1, 8.0), nullptr, 0));
+	auto implied = resetwidth (1, 16.0);
+	implied.implied = true;
+	ASSERT_TRUE (t.widths->add (implied, nullptr, 0));
+
+	const auto markers = eventmarkers::markersFrom ({}, *t.positions, *t.widths);
+	ASSERT_EQ (markers.size(), 1u);
+	EXPECT_EQ (find (markers, Kind::widthReset, 16.0), nullptr);
+	EXPECT_DOUBLE_EQ (find (markers, Kind::widthSet, 8.0)->lengthBeats, 8.0);
+}
+
 TEST (EventMarkers, PosRunsToTrackEndWhenLast)
 {
 	Tables t;

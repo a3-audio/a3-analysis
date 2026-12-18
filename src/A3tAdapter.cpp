@@ -211,31 +211,91 @@ namespace a3tadapter
 			order.resize (std::min (kept, (size_t) stemevents::maxEvents));
 		}
 
-		// The timeline with every path in the table's pool, in event order.
-		template <typename Event, typename Point, typename Convert, typename PathInto>
+		// What follows a timeline event on its own (an implied event, or none): a function of the
+		// events, the timeline and the event's place in it, returning std::optional<Event>.
+		template <typename Event>
+		std::optional<Event> nothingImplied (const std::vector<a3t::Event>&, const std::vector<int>&, size_t) { return std::nullopt; }
+
+		// The timeline with every path in the table's pool, in event order; an event `implied`
+		// adds goes right behind the one it follows (no path).
+		template <typename Event, typename Point, typename Convert, typename PathInto, typename Implied>
 		void fillTable (const std::vector<a3t::Event>& events, PathTable<Event, Point>& table, std::vector<int>& order,
-						std::vector<Point>& points, Convert convert, PathInto pathInto)
+						std::vector<Point>& points, Convert convert, PathInto pathInto, Implied implied)
 		{
 			table.clear();
 			stemTimeline (events, convert, order);
-			for (const int i : order)
+			for (size_t at = 0; at < order.size(); ++at)
 			{
-				const auto& source = events[(size_t) i];
+				const auto& source = events[(size_t) order[at]];
 				pathInto (source, points);
 				table.add (*convert (source), points.data(), (int) points.size());
+				if (const auto follower = implied (events, order, at))
+					table.add (*follower, nullptr, 0);
 			}
 		}
 
-		// The timeline's events alone: start values, no pool.
-		template <typename Event, typename Convert>
-		std::vector<Event> startValues (const std::vector<a3t::Event>& events, Convert convert)
+		// The timeline's events alone: start values, no pool; capped as the table.
+		template <typename Event, typename Convert, typename Implied>
+		std::vector<Event> startValues (const std::vector<a3t::Event>& events, Convert convert, Implied implied)
 		{
 			std::vector<int> order;
 			stemTimeline (events, convert, order);
 			std::vector<Event> result;
-			for (const int i : order)
-				result.push_back (*convert (events[(size_t) i]));
+			for (size_t at = 0; at < order.size(); ++at)
+			{
+				result.push_back (*convert (events[(size_t) order[at]]));
+				if (const auto follower = implied (events, order, at))
+					result.push_back (*follower);
+			}
+			result.resize (std::min (result.size(), (size_t) stemevents::maxEvents));
 			return result;
+		}
+
+		// The end of the stem's shot that plays at `beat` (start within positionTolerance at or
+		// before it, end after it): of several, the latest start, which takes the stem; of two
+		// on one slot the later in the input, as the shot list keeps. Its length is the one the
+		// deck plays, whatever the speed.
+		std::optional<double> endOfShotAround (const std::vector<a3t::Event>& events, int stem, double beat)
+		{
+			std::optional<double> start, end;
+			for (const auto& e : events)
+			{
+				if (e.type != a3t::EventType::shot || e.stem != stem || ! std::isfinite (e.beat))
+					continue;
+				const double shotEnd = e.beat + motionlite::shotLengthBeats (e.bars);
+				const bool plays = e.beat <= beat + positionTolerance && beat < shotEnd;
+				if (plays && (! start || e.beat >= *start))
+				{
+					start = e.beat;
+					end = shotEnd;
+				}
+			}
+			return end;
+		}
+
+		// A setwidth inside a shot lasts as long as the shot: the resetwidth it implies at the
+		// shot's end, unless the stem's next width event (a reset, or the next shot's own width)
+		// comes up to there. Older files and widths written without their reset fall back too.
+		std::optional<WidthEvent> impliedWidthReset (const std::vector<a3t::Event>& events, const std::vector<int>& order, size_t at)
+		{
+			const auto& source = events[(size_t) order[at]];
+			if (source.type != a3t::EventType::setwidth)
+				return std::nullopt;
+			const auto end = endOfShotAround (events, source.stem, source.beat);
+			if (! end)
+				return std::nullopt;
+			if (at + 1 < order.size())
+			{
+				const auto& next = events[(size_t) order[at + 1]];
+				if (next.stem == source.stem && next.beat <= *end)
+					return std::nullopt;
+			}
+			WidthEvent reset;
+			reset.stem = source.stem;
+			reset.beat = *end;
+			reset.reset = true;
+			reset.implied = true;
+			return reset;
 		}
 
 		std::optional<PositionEvent> positionOf (const a3t::Event& e)
@@ -283,7 +343,7 @@ namespace a3tadapter
 
 	std::vector<PositionEvent> positionsFrom (const std::vector<a3t::Event>& events)
 	{
-		return startValues<PositionEvent> (events, positionOf);
+		return startValues<PositionEvent> (events, positionOf, nothingImplied<PositionEvent>);
 	}
 
 	void positionsFrom (const std::vector<a3t::Event>& events, PositionTable& table)
@@ -294,12 +354,12 @@ namespace a3tadapter
 
 	void positionsFrom (const std::vector<a3t::Event>& events, PositionTable& table, TableBuffers& buffers)
 	{
-		fillTable (events, table, buffers.order, buffers.points, positionOf, pathInto);
+		fillTable (events, table, buffers.order, buffers.points, positionOf, pathInto, nothingImplied<PositionEvent>);
 	}
 
 	std::vector<WidthEvent> widthsFrom (const std::vector<a3t::Event>& events)
 	{
-		return startValues<WidthEvent> (events, widthOf);
+		return startValues<WidthEvent> (events, widthOf, impliedWidthReset);
 	}
 
 	void widthsFrom (const std::vector<a3t::Event>& events, WidthTable& table)
@@ -310,7 +370,7 @@ namespace a3tadapter
 
 	void widthsFrom (const std::vector<a3t::Event>& events, WidthTable& table, TableBuffers& buffers)
 	{
-		fillTable (events, table, buffers.order, buffers.widthPoints, widthOf, widthPathInto);
+		fillTable (events, table, buffers.order, buffers.widthPoints, widthOf, widthPathInto, impliedWidthReset);
 	}
 
 	a3t::Event toA3tShot (const stemevents::Event& e) { return a3tShotOf (e); }
