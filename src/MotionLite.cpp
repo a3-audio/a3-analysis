@@ -16,20 +16,19 @@ namespace motionlite
 		constexpr double returnBeats = 1.0;
 		constexpr float riseTop = 60.0f, scatMaxElevation = 45.0f, maxHeight = 90.0f, floorHeight = 0.0f;
 
-		// CROSS (Shape::ping; the file and a3-doc keep the word "ping"): the midpoints
-		// between the speakers of the default 4.1 zone, a square at +-45 and +-135
-		// (a3-core's main.decoder.json), so the image is always a phantom. In the order
-		// of the jumps: front, back, left, right -- each hit lands opposite or at a
-		// right angle to the one before, never on a neighbour. Absolute room
-		// positions, not offsets from the stem's home. A changed speaker map moves
-		// the midpoints; these do not follow it (a known limit).
-		constexpr std::array<float, 4> crossMidpoints { 0.0f, 180.0f, 90.0f, -90.0f };
-		// Each hit is off its midpoint by up to this, by seed and hop, so the passes
-		// differ but a prepared track plays the same cross. Kept well inside the
-		// 45 degrees to the next speaker.
+		// CROSS (Shape::ping; the file and a3-doc keep the word "ping"): each hit jumps opposite or at a right angle to
+		// the one before, never to a neighbour. In the order of the jumps, from where the cross starts: there, opposite,
+		// left of it, right of it. The start is the seed's, anywhere around the room but never beside the stem's home
+		// (2026-12-20: the start used to be the front, so a stem at home in front first moved by a few degrees only).
+		constexpr std::array<float, 4> crossTurns { 0.0f, 180.0f, 90.0f, -90.0f };
+		// The start lies at least this far from home either way, so even with its jitter it is never beside it.
+		constexpr float crossStartClearance = 60.0f;
+		// Each hit is off its point by up to this, by seed and hop, so the passes differ but a prepared track plays the
+		// same cross.
 		constexpr float crossJitter = 20.0f;
-		// Its own counter range of the seed's stream, apart from SCAT's 2 * hop (+1).
+		// Its own counter ranges of the seed's stream, apart from SCAT's 2 * hop (+1): the hops' jitter and the start.
 		constexpr std::uint64_t crossStream = 1ull << 40;
+		constexpr std::uint64_t crossStartStream = 1ull << 41;
 
 		float wrapDegrees (double degrees)
 		{
@@ -101,13 +100,20 @@ namespace motionlite
 			pose.elevation = boundedWave (start + depth * static_cast<float> (wave), start);
 		}
 
-		// Reversed runs the cycle backwards from the front: front, right, left, back.
-		float crossAzimuth (std::uint64_t hop, std::uint64_t seed, bool reversed)
+		// Where the seed starts the cross: evenly anywhere outside crossStartClearance either side of home.
+		double crossStart (std::uint64_t seed, float homeAzimuth)
 		{
-			const auto step = hop % crossMidpoints.size();
-			const auto index = reversed ? (crossMidpoints.size() - step) % crossMidpoints.size() : step;
+			const double span = 360.0 - 2.0 * crossStartClearance;
+			return homeAzimuth + crossStartClearance + span * unit (seed, crossStartStream);
+		}
+
+		// Reversed runs the cycle backwards from the start: there, right of it, left of it, opposite.
+		float crossAzimuth (std::uint64_t hop, std::uint64_t seed, bool reversed, float homeAzimuth)
+		{
+			const auto step = hop % crossTurns.size();
+			const auto index = reversed ? (crossTurns.size() - step) % crossTurns.size() : step;
 			const double offset = crossJitter * (2.0 * unit (seed, crossStream + hop) - 1.0);
-			return wrapDegrees (crossMidpoints[index] + offset);
+			return wrapDegrees (crossStart (seed, homeAzimuth) + crossTurns[index] + offset);
 		}
 	}
 
@@ -151,7 +157,7 @@ namespace motionlite
 			case Shape::ping:
 				if (lastBeat)
 					return home;
-				pose.azimuth = crossAzimuth (hop, seed, reversed);
+				pose.azimuth = crossAzimuth (hop, seed, reversed, home.azimuth);
 				return pose;
 			case Shape::rise:
 				return risePose (home, t, lengthBeats, elev);

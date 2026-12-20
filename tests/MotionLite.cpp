@@ -4,6 +4,7 @@
 
 #include "MotionLite.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -57,15 +58,16 @@ TEST (MotionLite, OrbitTurnsOnceAndEndsHome)
 	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, 3.0, L, 0).width, home.width);
 }
 
-// PING shows as CROSS: each beat it jumps across the room to a point between
-// two speakers of the default square rig (+-45, +-135): front, back, left,
-// right, each a little off its midpoint by the seed, never near a speaker.
+// PING shows as CROSS: each beat it jumps across the room. Its first hit lands where the seed says, anywhere around
+// the room but never beside the stem's home (2026-12-20: always starting at the front, a stem at home in front only
+// moved 15 degrees); from there the hits run front, back, left, right of that start -- each opposite or at a right
+// angle to the one before, never to a neighbour -- each a little off its point by the seed.
 namespace
 {
-	const std::array<float, 4> squareRigSpeakers { 45.0f, -45.0f, -135.0f, 135.0f };
-	const std::array<float, 4> crossForward { 0.0f, 180.0f, 90.0f, -90.0f };    // front, back, left, right
-	const std::array<float, 4> crossBackward { 0.0f, -90.0f, 90.0f, 180.0f };   // front, right, left, back
-	constexpr float crossJitterMax = 20.0f, speakerClearance = 20.0f;
+	const std::array<float, 4> crossForward { 0.0f, 180.0f, 90.0f, -90.0f };    // from the start: it, opposite, left, right
+	const std::array<float, 4> crossBackward { 0.0f, -90.0f, 90.0f, 180.0f };   // it, right, left, opposite
+	constexpr float crossJitterMax = 20.0f;
+	constexpr float besideHome = 30.0f;
 	constexpr double crossLength = 16.0;
 
 	float crossHit (std::uint64_t seed, int beat, bool reversed = false, const spatial::Pose& from = home)
@@ -74,29 +76,71 @@ namespace
 	}
 }
 
-TEST (MotionLite, CrossHitsTheMidpointsInTurnWhateverTheHome)
+TEST (MotionLite, CrossNeverStartsBesideTheHome)
+{
+	for (const float azimuth : { 0.0f, 30.0f, -15.0f, -120.0f, 179.0f })
+	{
+		const spatial::Pose from { azimuth, 10.0f, 60.0f };
+		for (std::uint64_t seed = 0; seed < 2000; ++seed)
+			for (bool reversed : { false, true })
+				EXPECT_GE (std::abs (wrapDiff (crossHit (seed, 0, reversed, from), azimuth)), besideHome)
+					<< "home " << azimuth << " seed " << seed;
+	}
+}
+
+TEST (MotionLite, CrossStartsAnywhereAroundTheRoom)
+{
+	// Twelve sectors of 30 degrees around the home: the eight that lie wholly 60 degrees or more from it each get a
+	// fair share of the first hits, the two beside it none.
+	const spatial::Pose front { 0.0f, 10.0f, 60.0f };
+	constexpr int seeds = 4800;
+	std::array<int, 12> sectors {};
+	for (std::uint64_t seed = 0; seed < seeds; ++seed)
+	{
+		const auto from = wrapDiff (crossHit (seed, 0, false, front), front.azimuth) + 180.0f;   // 0..360, home at 180
+		++sectors[(size_t) std::clamp ((int) (from / 30.0f), 0, 11)];
+	}
+	EXPECT_EQ (sectors[5] + sectors[6], 0) << "nothing within 30 degrees of home";
+	for (const size_t far : { 0u, 1u, 2u, 3u, 8u, 9u, 10u, 11u })
+		EXPECT_GE (sectors[far], seeds / 8 / 2) << "sector " << far;
+
+	// And over homes all around, every sector of the room is somebody's start.
+	std::array<int, 12> room {};
+	for (float azimuth = -180.0f; azimuth < 180.0f; azimuth += 30.0f)
+		for (std::uint64_t seed = 0; seed < 200; ++seed)
+			++room[(size_t) std::clamp ((int) ((crossHit (seed, 0, false, { azimuth, 10.0f, 60.0f }) + 180.0f) / 30.0f), 0, 11)];
+	for (size_t sector = 0; sector < room.size(); ++sector)
+		EXPECT_GT (room[sector], 0) << "sector " << sector;
+}
+
+TEST (MotionLite, CrossStartsWhereItsSeedSays)
+{
+	const spatial::Pose elsewhere { -120.0f, 25.0f, 30.0f };
+	int differ = 0;
+	for (std::uint64_t seed = 0; seed < 100; ++seed)
+	{
+		EXPECT_FLOAT_EQ (crossHit (seed, 0, false, elsewhere), crossHit (seed, 0, false, elsewhere));
+		differ += crossHit (seed, 0) != crossHit (seed + 1, 0) ? 1 : 0;
+	}
+	EXPECT_GT (differ, 95) << "another seed, another start";
+}
+
+TEST (MotionLite, CrossHitsItsPointsInTurnFromItsStart)
 {
 	const spatial::Pose elsewhere { -120.0f, 25.0f, 30.0f };
 	for (std::uint64_t seed : { 0ull, 7ull, 123456789ull })
-		for (int beat = 0; beat < 15; ++beat)
-			for (const auto& from : { home, elsewhere })
+		for (const auto& from : { home, elsewhere })
+		{
+			const auto start = crossHit (seed, 0, false, from);
+			for (int beat = 0; beat < 15; ++beat)
 			{
 				const auto pose = shapePose (Shape::ping, from, beat + 0.4, crossLength, seed);
-				EXPECT_LE (std::abs (wrapDiff (pose.azimuth, crossForward[(size_t) beat % 4])), crossJitterMax)
+				EXPECT_LE (std::abs (wrapDiff (pose.azimuth, start + crossForward[(size_t) beat % 4])), 2.0f * crossJitterMax)
 					<< "seed " << seed << " beat " << beat;
 				EXPECT_FLOAT_EQ (pose.elevation, from.elevation);
 				EXPECT_FLOAT_EQ (pose.width, from.width);
 			}
-}
-
-TEST (MotionLite, CrossNeverComesNearASpeaker)
-{
-	for (std::uint64_t seed = 0; seed < 200; ++seed)
-		for (int beat = 0; beat < 15; ++beat)
-			for (bool reversed : { false, true })
-				for (float speaker : squareRigSpeakers)
-					EXPECT_GE (std::abs (wrapDiff (crossHit (seed, beat, reversed), speaker)), speakerClearance)
-						<< "seed " << seed << " beat " << beat;
+		}
 }
 
 TEST (MotionLite, CrossJumpsAcrossNeverToANeighbour)
@@ -110,13 +154,16 @@ TEST (MotionLite, CrossJumpsAcrossNeverToANeighbour)
 TEST (MotionLite, ReversedCrossRunsTheCycleBackwards)
 {
 	for (std::uint64_t seed : { 0ull, 7ull, 123456789ull })
+	{
+		const auto start = crossHit (seed, 0, true);
 		for (int beat = 0; beat < 15; ++beat)
 		{
 			const auto pose = shapePose (Shape::ping, home, beat + 0.4, crossLength, seed, true);
-			EXPECT_LE (std::abs (wrapDiff (pose.azimuth, crossBackward[(size_t) beat % 4])), crossJitterMax)
+			EXPECT_LE (std::abs (wrapDiff (pose.azimuth, start + crossBackward[(size_t) beat % 4])), 2.0f * crossJitterMax)
 				<< "seed " << seed << " beat " << beat;
 			EXPECT_FLOAT_EQ (pose.elevation, home.elevation);
 		}
+	}
 }
 
 TEST (MotionLite, CrossEndsHome)
