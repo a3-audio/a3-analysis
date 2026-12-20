@@ -75,8 +75,8 @@ namespace
 	std::string describe (const Event& e)
 	{
 		char line[160];
-		std::snprintf (line, sizeof line, "stem %d beat %g %s %g bars%s seed %llu speed %g %s%s", e.stem, e.beat, shapeName (e.shape),
-					   e.lengthBars, e.reversed ? " reversed" : "", (unsigned long long) e.seed, e.speed,
+		std::snprintf (line, sizeof line, "stem %d beat %g %s %g bars%s seed %llu speed %s %s%s", e.stem, e.beat, shapeName (e.shape),
+					   e.lengthBars, e.reversed ? " reversed" : "", (unsigned long long) e.seed, a3t::noteValueText (e.speed),
 					   e.origin == stemevents::Origin::hand ? "hand" : "prepared", e.active ? "" : " inactive");
 		return line;
 	}

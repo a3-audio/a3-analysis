@@ -26,11 +26,11 @@ namespace eventrules
 	{
 		*os << "(" << s.stem << ", " << s.beat << ", " << shapeName (s.shape) << ", " << s.bars << ", "
 			<< (s.reversed ? "rev" : "fwd");
-		if (s.speed != 1.0)
-			*os << ", x" << s.speed;
+		if (s.speed)
+			*os << ", " << a3t::noteValueText (*s.speed);
 		if (s.height != Height {})
-			*os << ", height " << s.height.base.value_or (-1.0f) << "/" << s.height.depth.value_or (-1.0f) << " x" << s.height.rate
-				<< (s.height.invert ? " inverted" : "");
+			*os << ", height " << s.height.base.value_or (-1.0f) << "/" << s.height.depth.value_or (-1.0f) << " "
+				<< (s.height.rate ? a3t::noteValueText (*s.height.rate) : "once") << (s.height.invert ? " inverted" : "");
 		*os << ")";
 	}
 }
@@ -1460,4 +1460,31 @@ TEST (TheRulesV4OnContent, RuleSetV4NeedsTheAnalysisAndSelectsRulesV4)
 	const auto& track = tracks[0];
 	EXPECT_EQ (rulesV4 (trackBars * 4.0, track.bars, 120.0), rulesFor (RuleSet::v4, trackBars * 4.0, &track.bars, 120.0));
 	EXPECT_TRUE (rulesFor (RuleSet::v4, trackBars * 4.0, nullptr, 120.0).empty()) << "no bars, no events, as v2 and v3";
+}
+
+// --- Speeds as note values (2026-12-20): the rules' "N cycles in a shot" become note values in one place ---------
+
+TEST (TheRulesNoteValues, CyclesInAShotAreTheNearestNoteValue)
+{
+	EXPECT_EQ (cyclesIn (8.0, 1.0), a3t::NoteValue::eightBars);
+	EXPECT_EQ (cyclesIn (2.0, 2.0), a3t::NoteValue::oneBar);
+	EXPECT_EQ (cyclesIn (1.0, 4.0), a3t::NoteValue::quarter);
+	EXPECT_EQ (cyclesIn (0.5, 4.0), a3t::NoteValue::eighth);
+	EXPECT_EQ (cyclesIn (0.25, 1.0), a3t::NoteValue::quarter);
+}
+
+// v1 to v3 set no speed: an orbit laps once in its bars, as lapSeconds chose them; CROSS and SCAT hop every beat. So
+// their shots play exactly as they did when a speed was laps per shot.
+TEST (TheRulesNoteValues, AnUnsetSpeedIsALapInTheOrbitsBarsAndAHopABeat)
+{
+	for (const double bars : { 0.25, 0.5, 1.0, 2.0, 4.0, 8.0 })
+	{
+		const Shot orbit { 0, 0.0, Shape::orbit, bars };
+		EXPECT_DOUBLE_EQ (a3t::lengthInBeats (speedOf (orbit)), bars * 4.0) << bars;
+	}
+	EXPECT_EQ (speedOf (Shot { 0, 0.0, Shape::ping, 8.0 }), a3t::NoteValue::quarter);
+	EXPECT_EQ (speedOf (Shot { 0, 0.0, Shape::scat, 1.0 }), a3t::NoteValue::quarter);
+	Shot set { 0, 0.0, Shape::orbit, 8.0 };
+	set.speed = a3t::NoteValue::eighthTriplet;
+	EXPECT_EQ (speedOf (set), a3t::NoteValue::eighthTriplet) << "a speed set is kept";
 }

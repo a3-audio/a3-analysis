@@ -301,7 +301,7 @@ namespace prepareevents
 		}
 		e.lengthBars = shot.bars;
 		e.reversed = shot.reversed;
-		e.speed = shot.speed;
+		e.speed = eventrules::speedOf (shot);
 		e.elev.base = shot.height.base;
 		e.elev.depth = shot.height.depth;
 		e.elev.rate = shot.height.rate;

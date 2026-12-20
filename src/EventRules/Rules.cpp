@@ -446,6 +446,18 @@ namespace eventrules
 		return shots;
 	}
 
+	a3t::NoteValue cyclesIn (double lengthBars, double cycles)
+	{
+		return a3t::noteValueForCycles (lengthBars * beatsPerBar, cycles);
+	}
+
+	a3t::NoteValue speedOf (const Shot& shot)
+	{
+		if (shot.speed)
+			return *shot.speed;
+		return shot.shape == Shape::orbit ? cyclesIn (shot.bars, 1.0) : a3t::defaultHopRate;
+	}
+
 	double lapSeconds (double lapBars, double bpm)
 	{
 		return lapBars * beatsPerBar * 60.0 / bpm;

@@ -14,7 +14,6 @@ namespace motionlite
 		constexpr double assumedBpm = 120.0;
 		constexpr double minBars = 0.25, maxBars = 8.0, defaultBars = 4.0;
 		constexpr double returnBeats = 1.0;
-		constexpr double minSpeed = 0.25, maxSpeed = 4.0;
 		constexpr float riseTop = 60.0f, scatMaxElevation = 45.0f, maxHeight = 90.0f, floorHeight = 0.0f;
 
 		// CROSS (Shape::ping; the file and a3-doc keep the word "ping"): the midpoints
@@ -60,11 +59,17 @@ namespace motionlite
 		// the stem's own: the wave goes no lower than it, but does not lift it to the floor either.
 		float boundedWave (float elevation, float start) { return std::clamp (elevation, std::min (floorHeight, start), maxHeight); }
 
-		// RISE: `rate` cycles across the shot, each up over all but its last (at most) four beats and back down over those.
+		// The beats of one wave of the height: its note value's, or, unset, the whole shot.
+		double waveBeats (const ElevationMod& elev, double length)
+		{
+			return elev.rate ? a3t::lengthInBeats (*elev.rate) : length;
+		}
+
+		// RISE: one cycle per wave, each up over all but its last (at most) four beats and back down over those.
 		// Its own start and top are the home height and riseTop unless the modulation names them.
 		spatial::Pose risePose (const spatial::Pose& home, double t, double length, const ElevationMod& elev)
 		{
-			const double cycle = length / std::max (elev.rate, 1e-9);
+			const double cycle = waveBeats (elev, length);
 			const double tc = std::fmod (t, cycle);
 			const double fall = std::min (4.0, cycle / 2.0), riseSpan = cycle - fall;
 			const double r = tc < riseSpan ? 0.5 - 0.5 * std::cos (pi * tc / riseSpan)
@@ -85,13 +90,13 @@ namespace motionlite
 			return pose;
 		}
 
-		// The other shapes: the wave from the base up by depth and back, `rate` times across the shot.
+		// The other shapes: the wave from the base up by depth and back, once per wave.
 		void addHeightWave (spatial::Pose& pose, Shape shape, double t, double length, const ElevationMod& elev)
 		{
 			if (! elev.base && ! elev.depth)
 				return;
 			const float start = shape == Shape::scat ? pose.elevation : elev.base.value_or (pose.elevation);
-			const double wave = 0.5 - 0.5 * std::cos (2.0 * pi * elev.rate * t / length);
+			const double wave = 0.5 - 0.5 * std::cos (2.0 * pi * t / waveBeats (elev, length));
 			const float depth = elev.depth.value_or (0.0f) * (elev.invert ? -1.0f : 1.0f);
 			pose.elevation = boundedWave (start + depth * static_cast<float> (wave), start);
 		}
@@ -106,40 +111,31 @@ namespace motionlite
 		}
 	}
 
-	double validSpeed (double speed)
-	{
-		for (double valid = minSpeed; valid <= maxSpeed; valid *= 2.0)
-			if (std::abs (speed - valid) < 1e-9)
-				return valid;
-		return defaultSpeed;
-	}
-
-	double fasterSpeed (double speed) { return std::min (maxSpeed, validSpeed (speed) * 2.0); }
-	double slowerSpeed (double speed) { return std::max (minSpeed, validSpeed (speed) / 2.0); }
-
-	static spatial::Pose shapeBasePose (Shape, const spatial::Pose&, double, double, std::uint64_t, bool, double, const ElevationMod&);
+	static spatial::Pose shapeBasePose (Shape, const spatial::Pose&, double, double, std::uint64_t, bool, a3t::NoteValue,
+										const ElevationMod&);
 
 	spatial::Pose shapePose (Shape shape, const spatial::Pose& home, double t, double lengthBeats, std::uint64_t seed, bool reversed,
-							 double speed, const ElevationMod& elev)
+							 std::optional<a3t::NoteValue> speed, const ElevationMod& elev)
 	{
-		auto pose = shapeBasePose (shape, home, t, lengthBeats, seed, reversed, speed, elev);
+		auto pose = shapeBasePose (shape, home, t, lengthBeats, seed, reversed, speed.value_or (defaultSpeed (shape)), elev);
 		if (shape != Shape::rise && t < lengthBeats && lengthBeats > 0.0)
 			addHeightWave (pose, shape, std::max (t, 0.0), lengthBeats, elev);
 		return pose;
 	}
 
 	static spatial::Pose shapeBasePose (Shape shape, const spatial::Pose& home, double t, double lengthBeats, std::uint64_t seed, bool reversed,
-										double speed, const ElevationMod& elev)
+										a3t::NoteValue speed, const ElevationMod& elev)
 	{
 		if (t >= lengthBeats || lengthBeats <= 0.0)
 			return home;
 		t = std::max (t, 0.0);
-		speed = validSpeed (speed);
+		const auto cycle = a3t::beatsOf (speed);
 		const auto beat = static_cast<std::uint64_t> (std::floor (t));
-		// CROSS and SCAT hop speed times a beat: hop n is the n-th beat's hit at x1.
-		const auto hop = static_cast<std::uint64_t> (std::floor (t * speed));
+		// CROSS and SCAT hop once per note value: hop n is the n-th beat's hit at a quarter. The rational is used as it
+		// is, and a hair added, so a hop lands on its own triplet or dotted boundary rather than a rounding short of it.
+		const auto hop = static_cast<std::uint64_t> (std::floor (t * cycle.den / cycle.num + 1e-9));
 		// The last beat goes home -- unless it is the only one (a quarter bar): then
-		// CROSS and SCAT hop as their speed says (at x1 and slower they hold the
+		// CROSS and SCAT hop as their speed says (at a quarter and slower they hold the
 		// first hit) and the envelope takes the 3D back.
 		const bool lastBeat = lengthBeats > 1.0 && static_cast<double> (beat) >= lengthBeats - 1.0;
 		auto pose = home;
@@ -148,7 +144,7 @@ namespace motionlite
 		{
 			case Shape::orbit:
 			{
-				const double turn = 360.0 * speed * t / lengthBeats;
+				const double turn = 360.0 * t * cycle.den / cycle.num;
 				pose.azimuth = wrapDegrees (reversed ? home.azimuth + turn : home.azimuth - turn);
 				return pose;
 			}
@@ -194,16 +190,14 @@ namespace motionlite
 
 	double shotLengthBeats (double bars) { return validLength (bars) * beatsPerBar; }
 
-	void StemMotion::setSpeed (double newSpeed) { speedValue = validSpeed (newSpeed); }
-
-	void StemMotion::startEvent (Shape shape, bool reversed, double lengthBars, std::uint64_t seed, double speed,
-								 const ElevationMod& elev)
+	void StemMotion::startEvent (Shape shape, bool reversed, double lengthBars, std::uint64_t seed,
+								 std::optional<a3t::NoteValue> speed, const ElevationMod& elev)
 	{
 		Shot shot;
 		shot.shape = shape;
 		shot.seed = seed;
 		shot.reversed = reversed;
-		shot.speed = validSpeed (speed);
+		shot.speed = speed.value_or (defaultSpeed (shape));
 		shot.elev = elev;
 		shot.lengthBeats = shotLengthBeats (lengthBars);
 		shot.fromEvent = true;

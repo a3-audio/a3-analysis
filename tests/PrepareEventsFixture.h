@@ -161,7 +161,8 @@ namespace preparefixture
 	}
 
 	inline stemevents::Event event (int stem, double beat, motionlite::Shape shape, double bars, stemevents::Origin origin,
-									std::uint64_t seed = 9, bool reversed = false, bool active = true, double speed = 1.0)
+									std::uint64_t seed = 9, bool reversed = false, bool active = true,
+									std::optional<a3t::NoteValue> speed = std::nullopt)
 	{
 		stemevents::Event e;
 		e.stem = stem;
@@ -172,7 +173,7 @@ namespace preparefixture
 		e.seed = seed;
 		e.reversed = reversed;
 		e.active = active;
-		e.speed = speed;
+		e.speed = speed.value_or (motionlite::defaultSpeed (shape));
 		return e;
 	}
 

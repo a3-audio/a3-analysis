@@ -49,7 +49,7 @@ TEST (StemEventsFile, RoundTripKeepsEveryField)
 	Event first = event (2, -4.5, motionlite::Shape::scat);
 	first.lengthBars = 8.0;
 	first.reversed = true;
-	first.speed = 0.25;
+	first.speed = a3t::NoteValue::sixteenthTriplet;
 	first.seed = 18446744073709551615ULL;   // beyond 2^53: a JSON number would lose it
 	first.active = false;
 	first.origin = Origin::prepared;
@@ -78,7 +78,7 @@ TEST (StemEventsFile, WritesTheDocumentedFormat)
 	ASSERT_TRUE (save (file, list));
 
 	const auto json = juce::JSON::parse (file.loadFileAsString());
-	EXPECT_EQ ((int) json["version"], 1);
+	EXPECT_EQ ((int) json["version"], 2);
 	const auto written = json["events"][0];
 	EXPECT_EQ (written["seed"].toString(), "123");
 	EXPECT_TRUE (written["seed"].isString());
@@ -110,7 +110,7 @@ TEST (StemEventsFile, EmptyOrGarbageIsDamagedAndLeavesNoEvents)
 TEST (StemEventsFile, NewerVersionIsNewerAndIsNeverOverwrittenBySave)
 {
 	const auto file = freshDir ("newer").getChildFile ("n.a3events.json");
-	const juce::String future = "{\"version\":2,\"events\":[{\"whatever\":true}]}";
+	const juce::String future = "{\"version\":3,\"events\":[{\"whatever\":true}]}";
 	file.replaceWithText (future);
 
 	const auto loaded = load (file);
@@ -326,44 +326,44 @@ TEST (StemEventsFile, AnUnknownOriginSkipsThatEventOnly)
 	EXPECT_EQ (loaded.list.events()[0].stem, 1);
 }
 
-// A shot's tempo step (2026-11-10) is the optional "speed", in version 1 still:
-// missing is x1, an older app ignores it, and anything but 0.25, 0.5, 1, 2 or 4
-// plays as x1 (the event is kept).
-TEST (StemEventsFile, ASpeedRoundTripsAndIsWrittenAsANumber)
+// A shot's speed is the optional "speed": a note value's token since file version 2 (2026-12-20). Missing, a number
+// of version 1's x1/4..x4 set or anything else reads as the shape's default (the event is kept).
+TEST (StemEventsFile, ASpeedRoundTripsAndIsWrittenAsItsToken)
 {
 	const auto file = freshDir ("speed").getChildFile ("a.a3events.json");
 	EventList list;
 	for (int stem = 0; stem < 4; ++stem)
 	{
 		Event e = event (stem, 4.0);
-		e.speed = std::array<double, 4> { 0.5, 1.0, 2.0, 4.0 }[(size_t) stem];
+		e.speed = std::array<a3t::NoteValue, 4> { a3t::NoteValue::eighth, a3t::NoteValue::quarterTriplet, a3t::NoteValue::halfDotted, a3t::NoteValue::eightBars }[(size_t) stem];
 		list.add (e);
 	}
 	ASSERT_TRUE (save (file, list));
 	const auto json = juce::JSON::parse (file.loadFileAsString());
-	EXPECT_TRUE (json["events"][0]["speed"].isDouble() || json["events"][0]["speed"].isInt());
-	EXPECT_DOUBLE_EQ ((double) json["events"][0]["speed"], 0.5);
+	EXPECT_EQ ((int) json["version"], 2);
+	EXPECT_EQ (json["events"][0]["speed"].toString(), "1/8");
+	EXPECT_EQ (json["events"][1]["speed"].toString(), "1/4t");
 
 	const auto back = load (file);
 	ASSERT_EQ (back.list.events().size(), 4u);
 	for (size_t i = 0; i < 4; ++i)
-		EXPECT_DOUBLE_EQ (back.list.events()[i].speed, list.events()[i].speed);
+		EXPECT_EQ (back.list.events()[i].speed, list.events()[i].speed);
 }
 
-TEST (StemEventsFile, AMissingSpeedIsOneAndADamagedOneReadsAsOne)
+TEST (StemEventsFile, AMissingOrRetiredSpeedReadsAsTheShapesDefault)
 {
 	const auto loaded = loadEvents ("speed-read", { eventJson (0, 1.0), eventJson (1, 1.0, "speed", "\"x2\""),
 													eventJson (2, 1.0, "speed", "3"), eventJson (3, 1.0, "speed", "-2"),
 													eventJson (0, 2.0, "speed", "true"), eventJson (1, 2.0, "speed", "1e999"),
-													eventJson (2, 2.0, "speed", "0"), eventJson (3, 2.0, "speed", "0.25") });
+													eventJson (2, 2.0, "speed", "0"), eventJson (3, 2.0, "speed", "\"1/16d\"") });
 	ASSERT_EQ (loaded.status, Status::ok);
 	ASSERT_EQ (loaded.list.events().size(), 8u) << "a bad speed never drops the event";
 	for (const auto& e : loaded.list.events())
 	{
 		if (e.stem == 3 && e.beat == 2.0)
-			EXPECT_DOUBLE_EQ (e.speed, 0.25) << "a good one is kept";
+			EXPECT_EQ (e.speed, a3t::NoteValue::sixteenthDotted) << "a good one is kept";
 		else
-			EXPECT_DOUBLE_EQ (e.speed, 1.0) << "stem " << e.stem << " beat " << e.beat;
+			EXPECT_EQ (e.speed, a3t::NoteValue::oneBar) << "an ORBIT's default; stem " << e.stem << " beat " << e.beat;
 	}
 }
 

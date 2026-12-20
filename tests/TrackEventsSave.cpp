@@ -333,7 +333,7 @@ TEST_F (TrackEventsSave, DamagedOrNewerSidecarIsNeverWritten)
 
 	// A damaged file: nothing is loaded, and an inserted position is written nowhere.
 	ASSERT_TRUE (sidecarFile.deleteFile());
-	patchBytes (file, "\"version\": 1", "\"version\": x");
+	patchBytes (file, "\"version\": 2", "\"version\": x");
 	const auto damaged = bytesOf (file);
 	events.load (file);
 	ASSERT_TRUE (insert (setpos (0, 4.0, 5.0, 5.0), 1.0));

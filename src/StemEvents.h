@@ -20,8 +20,8 @@ namespace stemevents
 		motionlite::Shape shape = motionlite::Shape::orbit;
 		double lengthBars = 4.0;
 		bool reversed = false;
-		double speed = motionlite::defaultSpeed;   // the shot's tempo step (motionlite::validSpeed)
-		motionlite::ElevationMod elev;             // its height modulation (unset: the shape's own)
+		a3t::NoteValue speed = motionlite::defaultSpeed (motionlite::Shape::orbit);   // a lap or hop per note value
+		motionlite::ElevationMod elev;   // its height modulation (unset: the shape's own)
 		std::uint64_t seed = 0;
 		bool active = true;
 		Origin origin = Origin::hand;
@@ -37,7 +37,7 @@ namespace stemevents
 		motionlite::Shape shape = motionlite::Shape::orbit;
 		double lengthBars = 4.0;
 		bool reversed = false;
-		double speed = motionlite::defaultSpeed;
+		a3t::NoteValue speed = motionlite::defaultSpeed (motionlite::Shape::orbit);
 		motionlite::ElevationMod elev;
 	};
 	bool operator== (const Shot&, const Shot&);
@@ -45,7 +45,7 @@ namespace stemevents
 	Shot shotOf (const Event&);
 
 	// The clip settings' keys other than the pads: the length keys, a swipe
-	// sideways (direction) and up or down (tempo step). Clamped as the stem's own.
+	// sideways (direction) and up or down (the note value halved or doubled). Clamped as the stem's own.
 	enum class ShotKey { shorter, longer, reverse, forward, faster, slower };
 	Shot afterKey (Shot, ShotKey);
 
@@ -62,8 +62,8 @@ namespace stemevents
 		// False and unchanged if the event would land on an occupied slot.
 		bool nudge (int index, double beats);
 		// The clip settings' edit: the event's shot replaced; it becomes a hand
-		// one. False and unchanged for a bad index, a length or tempo step outside
-		// their sets, or a shot that is already the event's.
+		// one. False and unchanged for a bad index, a length outside its set, or a
+		// shot that is already the event's.
 		bool setShot (int index, const Shot&);
 		// A slot is one stem at one beat; -1 if none.
 		int indexAt (int stem, double beat) const;

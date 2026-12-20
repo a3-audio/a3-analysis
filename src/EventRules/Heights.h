@@ -20,9 +20,9 @@
 namespace eventrules
 {
 	// THE place where a wave's count becomes a shot's `rate`: `cycles` waves every `everyBars` bars, on a shot of
-	// `lengthBars`. Today rate is cycles across the whole shot, so this is cycles * lengthBars / everyBars; when
-	// rate becomes relative to the bar, only this function changes.
-	double heightRateFor (double lengthBars, double cycles, double everyBars);
+	// `lengthBars`. A rate is a note value, one wave per value (cyclesIn); a wave that is the whole shot is the RATE
+	// pot's SHOT (unset), which is exact on any length.
+	std::optional<a3t::NoteValue> heightRateFor (double lengthBars, double cycles, double everyBars);
 
 	Height dropSwell (double bars);
 	Height rollLift (double bars);

@@ -125,22 +125,22 @@ namespace eventrules
 			return std::any_of (found.begin(), found.end(), [&] (const Roll& r) { return roll.start < r.end && r.start < roll.end; });
 		}
 
-		// How a stage of each level moves the tops.
+		// How a stage of each level moves the tops: a hop per note value; the height `waves` times in each shot.
 		struct StageMove
 		{
 			Shape shape;
-			double speed;
+			a3t::NoteValue speed;
 			std::optional<float> depth;
-			double rate;
+			double waves;
 		};
 
 		StageMove moveOf (int level)
 		{
 			static const std::array<StageMove, maxRollLevel + 1> moves { {
-				{ Shape::ping, 1.0, std::nullopt, 1.0 },   // 1/4: a place on every hit, readable
-				{ Shape::scat, 2.0, 15.0f, 1.0 },          // 1/8: the doubling is the audible step
-				{ Shape::scat, 4.0, 30.0f, 2.0 },          // 1/16: texture, the space boils
-				{ Shape::scat, 4.0, 45.0f, 4.0 },          // 1/32: no x8; the height doubles instead
+				{ Shape::ping, a3t::NoteValue::quarter, std::nullopt, 1.0 },   // 1/4: a place on every hit, readable
+				{ Shape::scat, a3t::NoteValue::eighth, 15.0f, 1.0 },           // 1/8: the doubling is the audible step
+				{ Shape::scat, a3t::NoteValue::sixteenth, 30.0f, 2.0 },        // 1/16: texture, the space boils
+				{ Shape::scat, a3t::NoteValue::sixteenth, 45.0f, 4.0 },        // 1/32: hops stay 1/16; the height doubles
 			} };
 			return moves[(size_t) std::clamp (level, 0, maxRollLevel)];
 		}
@@ -238,7 +238,8 @@ namespace eventrules
 					if (move.depth)
 					{
 						s.height.depth = move.depth;
-						s.height.rate = move.rate;
+						if (move.waves != 1.0)
+							s.height.rate = cyclesIn (length, move.waves);
 					}
 					shots.push_back (s);
 					beat += length * beatsPerBar;

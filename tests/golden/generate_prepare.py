@@ -103,7 +103,7 @@ def read_events_cases():
         "a field missing": {"version": 1, "events": [{k: v for k, v in good.items() if k != "active"}]},
         "an event that is a list": {"version": 1, "events": [[1, 2]]},
         "one bad among good": {"version": 1, "events": [good, dict(good, stem=1, shape="spin")]},
-        "version 2": {"version": 2, "events": [], "future": True},
+        "version 3": {"version": 3, "events": [], "future": True},
         "version 0": {"version": 0, "events": []},
         "version 1.0": {"version": 1.0, "events": []},
         "version true": {"version": True, "events": []},
@@ -222,7 +222,7 @@ def library_cases():
     case("v3 a file with events is kept", "v3", vocal_enters, before=file_of(stale))
     case("v2 a replace that leaves nothing", "v2", flat, before=file_of(stale), args=["--replace"])
     case("v3 a bad speed is damaged", "v3", vocal_enters, before=file_of(dict(hand, speed=3)), args=["--replace"])
-    case("v3 a newer file", "v3", vocal_enters, before=json.dumps({"version": 2, "events": []}), args=["--replace"])
+    case("v3 a newer file", "v3", vocal_enters, before=json.dumps({"version": 3, "events": []}), args=["--replace"])
     case("v3 no grid", "v3", vocal_enters, bpm=None)
     case("v3 dry run", "v3", vocal_enters, args=["--dry-run"])
     case("v3 dry run replacing", "v3", vocal_enters, before=file_of(stale), args=["--dry-run", "--replace"])

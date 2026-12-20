@@ -47,9 +47,10 @@ a3t::Event unknown(int stem, double beat)
     return e;
 }
 
-stemevents::Shot deckShot(motionlite::Shape shape, double bars, bool reversed = false, double speed = 1.0)
+stemevents::Shot deckShot(motionlite::Shape shape, double bars, bool reversed = false,
+                          std::optional<a3t::NoteValue> speed = std::nullopt)
 {
-    return {shape, bars, reversed, speed};
+    return {shape, bars, reversed, speed.value_or(motionlite::defaultSpeed(shape))};
 }
 
 std::vector<double> beatsOf(const EventDocument& doc)
@@ -113,7 +114,6 @@ TEST(EventDocumentDeckRules, TheDeckAcceptsWhatTheFormatRefuses)
 {
     EventDocument doc({});
     auto odd = shot(0, 4.0, 3.0);
-    odd.speed = 3.0;
     EXPECT_EQ(doc.add(odd, Rules::format).result, Add::invalid);
     EXPECT_FALSE(doc.add(odd, Rules::format).error.empty());
     EXPECT_TRUE(doc.events().empty());
@@ -122,7 +122,6 @@ TEST(EventDocumentDeckRules, TheDeckAcceptsWhatTheFormatRefuses)
     EXPECT_EQ(placed.result, Add::added) << "the deck's list keeps an unchecked shot";
     ASSERT_EQ(doc.events().size(), 1u);
     EXPECT_EQ(doc.events()[0].bars, 3.0);
-    EXPECT_EQ(doc.events()[0].speed, 3.0);
 }
 
 TEST(EventDocumentDeckRules, AddKeepsTheOriginAndIsOneUndoStep)
@@ -262,16 +261,16 @@ TEST(EventDocumentDeckRules, SetShotReplacesTheShotAndMakesAHandOne)
     auto start = prepared(shot(1, 4.0));
     start.seed = 99;
     EventDocument doc({start});
-    const auto edit = doc.setShot(0, deckShot(motionlite::Shape::scat, 2.0, true, 0.5));
+    const auto edit = doc.setShot(0, deckShot(motionlite::Shape::scat, 2.0, true, a3t::NoteValue::half));
     ASSERT_TRUE(edit.ok()) << edit.error;
     const auto& e = doc.events()[0];
     EXPECT_EQ(e.shape, a3t::Shape::scat);
     EXPECT_EQ(e.bars, 2.0);
     EXPECT_TRUE(e.reversed);
-    EXPECT_EQ(e.speed, 0.5);
+    EXPECT_EQ(e.speed, a3t::NoteValue::half);
     EXPECT_EQ(e.seed, 99u) << "the seed is the strip's";
     EXPECT_EQ(e.origin, a3t::Origin::hand);
-    EXPECT_EQ(doc.shotAt(0), deckShot(motionlite::Shape::scat, 2.0, true, 0.5));
+    EXPECT_EQ(doc.shotAt(0), deckShot(motionlite::Shape::scat, 2.0, true, a3t::NoteValue::half));
 
     EXPECT_TRUE(doc.undo());
     EXPECT_EQ(doc.events()[0], start);
@@ -285,7 +284,6 @@ TEST(EventDocumentDeckRules, SetShotRefusesWhatTheDeckRefuses)
     EXPECT_FALSE(doc.setShot(2, deckShot(motionlite::Shape::ping, 2.0)).ok()) << "no such event";
     EXPECT_FALSE(doc.setShot(-1, deckShot(motionlite::Shape::ping, 2.0)).ok());
     EXPECT_FALSE(doc.setShot(0, deckShot(motionlite::Shape::ping, 3.0)).ok()) << "a length outside the set";
-    EXPECT_FALSE(doc.setShot(0, deckShot(motionlite::Shape::ping, 2.0, false, 3.0)).ok()) << "a tempo outside the set";
     EXPECT_FALSE(doc.setShot(0, deckShot(motionlite::Shape::orbit, 4.0)).ok()) << "the shot it already is";
     EXPECT_FALSE(doc.setShot(1, deckShot(motionlite::Shape::ping, 2.0)).ok()) << "not a shot";
     EXPECT_EQ(doc.events(), before);
@@ -310,7 +308,7 @@ TEST(EventDocumentDeckRules, KeysAreTheClipSettingsKeys)
     EXPECT_TRUE(doc.applyKey(0, stemevents::ShotKey::reverse).ok());
     EXPECT_FALSE(doc.applyKey(0, stemevents::ShotKey::reverse).ok()) << "set, not toggled";
     EXPECT_TRUE(doc.applyKey(0, stemevents::ShotKey::faster).ok());
-    EXPECT_EQ(doc.events()[0].speed, 2.0);
+    EXPECT_EQ(doc.events()[0].speed, a3t::NoteValue::half) << "a lap a bar, halved";
     EXPECT_FALSE(doc.applyKey(1, stemevents::ShotKey::faster).ok());
 
     EXPECT_TRUE(doc.undo());

@@ -42,7 +42,9 @@ private:
 constexpr std::array<motionlite::Shape, 4> shapes{motionlite::Shape::orbit, motionlite::Shape::ping,
                                                   motionlite::Shape::rise, motionlite::Shape::scat};
 constexpr std::array<double, 7> lengths{0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 3.0};             // 3: invalid
-constexpr std::array<double, 6> speeds{0.25, 0.5, 1.0, 2.0, 4.0, 3.0};                   // 3: invalid
+constexpr std::array<a3t::NoteValue, 6> speeds{a3t::NoteValue::thirtySecond, a3t::NoteValue::eighthTriplet,
+                                                a3t::NoteValue::quarter,      a3t::NoteValue::halfDotted,
+                                                a3t::NoteValue::oneBar,       a3t::NoteValue::eightBars};
 // Around the slot tolerance (1e-6): inside, on it (as float arithmetic lands), just beyond.
 constexpr std::array<double, 8> offsets{0.0, 0.5, 0.25, 0.5e-6, 1e-6, 1.5e-6, -0.9e-6, 2.5e-6};
 constexpr std::array<double, 10> nudges{-4.0, -1.0, 1.0, 4.0, 0.0, 0.5, 1e-6, -0.5e-6, 1.2e-6, 0.25};

@@ -62,7 +62,7 @@ namespace a3tadapter
 				elev.base = (float) *e.elevBase;
 			if (e.elevDepth)
 				elev.depth = (float) *e.elevDepth;
-			elev.rate = motionlite::validSpeed (e.elevRate);
+			elev.rate = e.elevRate;
 			elev.invert = e.elevInvert;
 			return elev;
 		}
@@ -80,7 +80,7 @@ namespace a3tadapter
 			shot.shape = shapeFrom (e.shape);
 			shot.lengthBars = motionlite::validLength (e.bars);
 			shot.reversed = e.reversed;
-			shot.speed = motionlite::validSpeed (e.speed);
+			shot.speed = e.speed;
 			shot.elev = elevationFrom (e);
 			shot.seed = e.seed;
 			shot.active = e.active;
@@ -379,8 +379,6 @@ namespace a3tadapter
 	{
 		auto shot = shotOf (e);
 		shot.lengthBars = e.bars;
-		shot.speed = e.speed;
-		shot.elev.rate = e.elevRate;
 		return shot;
 	}
 

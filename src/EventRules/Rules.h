@@ -11,6 +11,8 @@
 #include "Passages.h"
 #include "RuleConstants.h"
 
+#include "a3t/NoteValue.h"
+
 // StemDeck's prepare_events.py rules in C++: the prepared shots of a track. Pure, no JUCE. Every
 // function answers what the Python function of the same name (snake_case) answers on the same input
 // (tests/golden/rules.json); the comments there say why each rule is as it is.
@@ -21,17 +23,19 @@ namespace eventrules
 	const char* shapeName (Shape);
 
 	// A shot's height modulation, as motionlite::ElevationMod has it (kept apart so the rules stay free of the
-	// players' headers): nothing set is the shape's own height. Only rules v4 sets one.
+	// players' headers): nothing set is the shape's own height. Only rules v4 sets one. An unset rate is one wave across
+	// the shot; a rule that wants N waves in it says cyclesIn (bars, N).
 	struct Height
 	{
 		std::optional<float> base, depth;
-		double rate = 1.0;
+		std::optional<a3t::NoteValue> rate;
 		bool invert = false;
 		bool operator== (const Height& o) const { return base == o.base && depth == o.depth && rate == o.rate && invert == o.invert; }
 		bool operator!= (const Height& o) const { return ! (*this == o); }
 	};
 
-	// The Python's event dict: active and origin "prepared" are implied. v1 to v3 leave speed and height as they are.
+	// The Python's event dict: active and origin "prepared" are implied. v1 to v3 leave speed and height unset: speedOf
+	// gives the speed they mean.
 	struct Shot
 	{
 		int stem = 0;
@@ -40,7 +44,7 @@ namespace eventrules
 		double bars = 4.0;
 		bool reversed = false;
 		std::uint64_t seed = 0;   // 0 until prepareShots sets it
-		double speed = 1.0;       // the tempo step, x1/4 to x4
+		std::optional<a3t::NoteValue> speed;   // unset: speedOf
 		Height height;
 		bool operator== (const Shot& o) const
 		{
@@ -49,6 +53,15 @@ namespace eventrules
 		}
 		bool operator!= (const Shot& o) const { return ! (*this == o); }
 	};
+
+	// Speeds and heights are note values since 2026-12-20 (a3t/NoteValue.h): one lap, hop or wave per note value,
+	// whatever the shot's length. The rules still think in cycles per shot -- an orbit's bars are its lap, a roll's
+	// height waves twice in its stage -- and this is the one place that turns that into a note value: the nearest one
+	// to lengthBars / cycles bars (exact for the rules' lengths, all powers of two).
+	a3t::NoteValue cyclesIn (double lengthBars, double cycles);
+	// The speed a shot plays at: its own, else what v1 to v3 mean: an ORBIT laps once in its bars (lapSeconds chose
+	// them), CROSS and SCAT hop every beat.
+	a3t::NoteValue speedOf (const Shot&);
 
 	// RULES_V1: bars only, a ping and an orbit per 16-bar phrase.
 	std::vector<Shot> rulesV1 (double lengthBeats);

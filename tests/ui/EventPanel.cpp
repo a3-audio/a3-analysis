@@ -215,9 +215,10 @@ TEST(EventPanel, ShotFieldsEditThroughTheDocument)
     EXPECT_EQ(event().bars, 0.25);
 
     panel.pressShotKey(stemevents::ShotKey::faster);
-    EXPECT_EQ(event().speed, 2.0);
-    panel.chooseSpeed(0.5);
-    EXPECT_EQ(event().speed, 0.5);
+    EXPECT_EQ(event().speed, a3t::NoteValue::half) << "a lap a bar, halved";
+    panel.chooseSpeed(a3t::NoteValue::eighthTriplet);
+    EXPECT_EQ(event().speed, a3t::NoteValue::eighthTriplet);
+    EXPECT_EQ(panel.shownText(EventPanel::Field::speed), "1/8T");
 
     panel.pressShotKey(stemevents::ShotKey::reverse);
     EXPECT_TRUE(event().reversed);
@@ -252,10 +253,9 @@ TEST(EventPanel, TheHeightModulationIsEditedAsOneUndoStepEach)
     panel.chooseElevationBase(35.0);
     panel.chooseElevationDepth(120.0);
     EXPECT_EQ(event().elevDepth, std::optional<double>(90.0)) << "the format's ceiling";
-    panel.chooseElevationRate(2.0);
-    EXPECT_EQ(event().elevRate, 2.0);
-    panel.chooseElevationRate(3.0);
-    EXPECT_EQ(event().elevRate, 2.0) << "outside the speed set is refused";
+    panel.chooseElevationRate(a3t::NoteValue::twoBars);
+    EXPECT_EQ(event().elevRate, a3t::NoteValue::twoBars);
+    panel.chooseElevationRate(a3t::NoteValue::twoBars);
     panel.chooseElevationInvert(true);
     EXPECT_TRUE(event().elevInvert);
     panel.chooseElevationBase(std::nullopt);
@@ -271,7 +271,9 @@ TEST(EventPanel, TheHeightModulationIsEditedAsOneUndoStepEach)
 TEST(EventPanel, LengthAndTempoChoicesAreStemDecksSets)
 {
     EXPECT_EQ(EventPanel::lengthChoices(), (std::vector<double>{0.25, 0.5, 1.0, 2.0, 4.0, 8.0}));
-    EXPECT_EQ(EventPanel::speedChoices(), (std::vector<double>{0.25, 0.5, 1.0, 2.0, 4.0}));
+    const auto& all = a3t::allNoteValues();
+    EXPECT_EQ(EventPanel::speedChoices(), (std::vector<a3t::NoteValue>(all.begin(), all.end())))
+        << "every note value, in order of length";
 }
 
 TEST(EventPanel, SetposAndWidthFieldsEditAndDeletePath)

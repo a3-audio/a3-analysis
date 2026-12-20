@@ -118,9 +118,6 @@ TEST(EventDocument, RefusesWhatStemDeckRefuses)
     auto badBars = shot(0, 0.0);
     badBars.bars = 3.0; // not one of 1/4, 1/2, 1, 2, 4, 8
     EXPECT_FALSE(doc.replaceEvent(0, badBars).ok());
-    auto badSpeed = shot(0, 0.0);
-    badSpeed.speed = 3.0;
-    EXPECT_FALSE(doc.replaceEvent(0, badSpeed).ok());
     EXPECT_FALSE(doc.replaceEvent(0, shot(4, 0.0)).ok()) << "a deck has four stems";
     EXPECT_FALSE(doc.replaceEvent(0, shot(0, std::numeric_limits<double>::infinity())).ok());
     EXPECT_FALSE(doc.replaceEvent(0, setpos(0, 0.0, 0.0, 91.0)).ok());

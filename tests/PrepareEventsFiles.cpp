@@ -130,16 +130,19 @@ TEST (TheFiles, ReplaceKeepsAQuarterBarHandEvent)
 	EXPECT_GT (countOrigin (events, Origin::prepared), 0);
 }
 
-TEST (TheFiles, EverySpeedStepOfAHandEventReadsAsValid)
+// Since file version 2 a speed is a note value's token; a number of version 1's set is still a valid file, read as
+// the shape's default.
+TEST (TheFiles, EveryNoteValueOfAHandEventReadsAsValid)
 {
 	Library lib;
 	lib.makeSet ("Song");
 	juce::StringArray items;
-	const double speeds[] = { 0.25, 0.5, 2, 4 };
+	const a3t::NoteValue speeds[] = { a3t::NoteValue::sixteenth, a3t::NoteValue::eighthTriplet, a3t::NoteValue::halfDotted,
+									  a3t::NoteValue::fourBars };
 	for (int stem = 0; stem < 4; ++stem)
-		items.add (R"({"stem": )" + juce::String (stem) + R"(, "beat": 16.0, "shape": "ping", "bars": 1, "reversed": false, "speed": )"
-				   + juce::String (speeds[stem]) + R"(, "seed": "9", "active": true, "origin": "hand"})");
-	items.add (R"({"stem": 0, "beat": 32.0, "shape": "ping", "bars": 1, "reversed": false, "speed": 1.0, "seed": "9", "active": true, "origin": "hand"})");
+		items.add (R"({"stem": )" + juce::String (stem) + R"(, "beat": 16.0, "shape": "ping", "bars": 1, "reversed": false, "speed": ")"
+				   + a3t::noteValueToken (speeds[stem]) + R"(", "seed": "9", "active": true, "origin": "hand"})");
+	items.add (R"({"stem": 0, "beat": 32.0, "shape": "ping", "bars": 1, "reversed": false, "speed": 2.0, "seed": "9", "active": true, "origin": "hand"})");
 	writeEvents (lib.eventsFile ("Song"), items.joinIntoString (", "));
 	const auto loaded = stemevents::loadStrict (lib.eventsFile ("Song"));
 	ASSERT_EQ (stemevents::Status::ok, loaded.status);
@@ -154,7 +157,7 @@ TEST (TheFiles, ABadSpeedLeavesTheFileAlone)
 {
 	Library lib;
 	lib.makeSet ("Song");
-	for (const auto* bad : { "3", "0", "-1", "\"x2\"", "true", "null", "8" })
+	for (const auto* bad : { "3", "0", "-1", "\"x2\"", "\"1/5\"", "\"1/4 \"", "true", "null", "8" })
 	{
 		writeEvents (lib.eventsFile ("Song"), juce::String (R"({"stem": 2, "beat": 16.0, "shape": "scat", "bars": 1, "reversed": false, "speed": )")
 														+ bad + R"(, "seed": "9", "active": true, "origin": "hand"})");
@@ -167,25 +170,25 @@ TEST (TheFiles, ABadSpeedLeavesTheFileAlone)
 	}
 }
 
-// The Python writes no "speed" on a prepared event; stemevents::save writes x1 on every event, which the
-// app reads as the same. So here: the prepared ones are x1.
+// The Python writes no "speed" on a prepared event; the rules' speed is speedOf: a lap in an orbit's bars, a hop a beat.
 TEST (TheFiles, ReplaceKeepsTheSpeedOfAHandEventAndThePreparedOnesHaveNone)
 {
 	Library lib;
 	lib.makeSet ("Song");
 	writeEvents (lib.eventsFile ("Song"),
-				 R"({"stem": 2, "beat": 16.0, "shape": "ping", "bars": 1, "reversed": true, "speed": 0.5, "seed": "9", "active": true, "origin": "hand"}, )"
+				 R"({"stem": 2, "beat": 16.0, "shape": "ping", "bars": 1, "reversed": true, "speed": "1/8t", "seed": "9", "active": true, "origin": "hand"}, )"
 				 R"({"stem": 0, "beat": 8.0, "shape": "ping", "bars": 1, "reversed": true, "seed": "10", "active": true, "origin": "hand"})");
 	lib.run ("Song", lib.replacing());
 	const auto events = eventsIn (lib.eventsFile ("Song"));
 	const auto handOnes = withOrigin (events, Origin::hand);
 	ASSERT_EQ (2u, handOnes.size());
 	EXPECT_TRUE (sameEvent (event (0, 8.0, Shape::ping, 1, Origin::hand, 10, true), handOnes[0]));
-	EXPECT_TRUE (sameEvent (event (2, 16.0, Shape::ping, 1, Origin::hand, 9, true, true, 0.5), handOnes[1]));
+	EXPECT_TRUE (sameEvent (event (2, 16.0, Shape::ping, 1, Origin::hand, 9, true, true, a3t::NoteValue::eighthTriplet), handOnes[1]));
 	const auto prepared = withOrigin (events, Origin::prepared);
 	EXPECT_GT (prepared.size(), 0u);
 	for (const auto& e : prepared)
-		EXPECT_EQ (1.0, e.speed) << "the rules choose no speed yet";
+		EXPECT_DOUBLE_EQ (a3t::lengthInBeats (e.speed), e.shape == Shape::orbit ? e.lengthBars * 4.0 : 1.0)
+			<< "v1 to v3: a lap in the orbit's bars, a hop a beat";
 }
 
 TEST (TheFiles, AFileWithAnyEventsIsKeptByDefault)
@@ -239,7 +242,7 @@ TEST (TheFiles, NewerVersionFileIsSkippedAndReported)
 {
 	Library lib;
 	lib.makeSet ("Song");
-	const juce::String text = R"({"version": 2, "events": [], "future": true})";
+	const juce::String text = R"({"version": 3, "events": [], "future": true})";
 	lib.eventsFile ("Song").replaceWithText (text);
 	const auto result = lib.run ("Song");
 	EXPECT_EQ (Verdict::skippedNewer, result.verdict);

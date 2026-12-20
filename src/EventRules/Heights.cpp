@@ -3,6 +3,7 @@
 #include "Heights.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "RuleConstants.h"
 
@@ -10,7 +11,7 @@ namespace eventrules
 {
 	namespace
 	{
-		Height wave (std::optional<float> base, double depth, double rate, bool invert = false)
+		Height wave (std::optional<float> base, double depth, std::optional<a3t::NoteValue> rate, bool invert = false)
 		{
 			Height h;
 			h.base = base;
@@ -21,9 +22,12 @@ namespace eventrules
 		}
 	}
 
-	double heightRateFor (double lengthBars, double cycles, double everyBars)
+	std::optional<a3t::NoteValue> heightRateFor (double lengthBars, double cycles, double everyBars)
 	{
-		return cycles * lengthBars / everyBars;
+		const double waveBars = everyBars / cycles;
+		if (std::abs (waveBars - lengthBars) < 1e-9)
+			return std::nullopt;
+		return cyclesIn (everyBars, cycles);
 	}
 
 	Height dropSwell (double bars)

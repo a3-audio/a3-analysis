@@ -36,7 +36,8 @@ it (base, depth, invert, rate), with every number in `RuleConstants.h` under "v5
 | breakdown | RISE on bass and drums | from 15° down to the horizon and back; music and vocals stay |
 
 Between events nothing moves, and no height goes below the horizon. `heightRateFor` is the one place where a
-count of waves becomes a shot's `rate` (today: cycles across the whole shot). Rules v1 to v4 are unchanged.
+count of waves becomes a shot's `rate`: a note value, one wave per value, or SHOT (unset) when the wave is the
+whole shot. Rules v1 to v4 are unchanged.
 | Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `EventScheduler` (the spatial laws, `Buses.h` and `PadState.h` they use are a3-library's `src/a3-spatial`) |
 | Event editing | `EventDocument` (the events of one track while they are edited: format checks, undo/redo with groups), `PathRecorder` (a REC gesture into a Pos or Width set's path). Imported on 2026-11-29 from A³ Tunes `e74ffe5` (history stays in a3-tunes). Plain C++ over `a3t::Event`: errors are `std::string`; saving stays with the consumer, since it needs the a3t writer, which `a3-analysis` does not link |
 | Editor widgets (`src/ui/`, target `a3-analysis-ui`) | `EventPanel` (the selected event's editor with the REC row; JUCE components over `EventDocument`, colours from a3-library's `EditorStyle`, sizes from its own height, texts set smaller rather than cut, rows when narrow such as the deck's 480x300, captioned tiles when wide as in A³ Tunes (the stem named, not keyed; a host tile via `setHostTile`), a tooltip on every control), `StemDirections` (`directionsAt`: each stem's `StemDirection` at a beat, for a3-library's `SphereView`). Moved from A³ Tunes on 2026-11-29 (plan 11, Stage 5) |

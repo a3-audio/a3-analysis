@@ -128,7 +128,7 @@ TEST (PrepareSet, ANewerFileIsLeftAloneWithReplace)
 {
 	Library lib;
 	lib.makeSet ("Song");
-	const juce::String text = R"({"version": 2, "events": [{"anything": 1}]})";
+	const juce::String text = R"({"version": 3, "events": [{"anything": 1}]})";
 	lib.eventsFile ("Song").replaceWithText (text);
 	const auto result = lib.run ("Song", lib.replacing());
 	EXPECT_EQ (Verdict::skippedNewer, result.verdict);
@@ -565,7 +565,7 @@ TEST (PrepareConversions, AShotIsAnActivePreparedEventAtTheBaseSpeed)
 		EXPECT_EQ (deck[i], e.shape);
 		EXPECT_EQ (0.5, e.lengthBars);
 		EXPECT_EQ (i % 2 == 1, e.reversed);
-		EXPECT_EQ (1.0, e.speed);
+		EXPECT_EQ (i == 0 ? a3t::NoteValue::half : a3t::NoteValue::quarter, e.speed) << "a lap in its half bar, or a hop a beat";
 		EXPECT_EQ (0xFEDCBA9876543210ull, e.seed);
 		EXPECT_TRUE (e.active);
 		EXPECT_EQ (Origin::prepared, e.origin);
@@ -577,7 +577,7 @@ TEST (PrepareConversions, AShotIsAnActivePreparedEventAtTheBaseSpeed)
 		EXPECT_EQ (file[i], a.shape);
 		EXPECT_EQ (0.5, a.bars);
 		EXPECT_EQ (i % 2 == 1, a.reversed);
-		EXPECT_EQ (1.0, a.speed);
+		EXPECT_EQ (e.speed, a.speed);
 		EXPECT_EQ (0xFEDCBA9876543210ull, a.seed);
 		EXPECT_TRUE (a.active);
 		EXPECT_EQ (a3t::Origin::prepared, a.origin);
@@ -587,20 +587,20 @@ TEST (PrepareConversions, AShotIsAnActivePreparedEventAtTheBaseSpeed)
 TEST (PrepareConversions, AShotOfRulesV4CarriesItsSpeedAndHeight)
 {
 	eventrules::Shot shot { 1, 180.0, eventrules::Shape::scat, 2.0, false, 7 };
-	shot.speed = 4.0;
+	shot.speed = a3t::NoteValue::sixteenth;
 	shot.height.depth = 30.0f;
-	shot.height.rate = 2.0;
+	shot.height.rate = a3t::NoteValue::oneBar;
 	const auto e = prepareevents::toStemEvent (shot);
-	EXPECT_EQ (4.0, e.speed);
+	EXPECT_EQ (a3t::NoteValue::sixteenth, e.speed);
 	EXPECT_FALSE (e.elev.base.has_value());
 	EXPECT_EQ (std::optional<float> (30.0f), e.elev.depth);
-	EXPECT_EQ (2.0, e.elev.rate);
+	EXPECT_EQ (std::optional<a3t::NoteValue> (a3t::NoteValue::oneBar), e.elev.rate);
 	EXPECT_FALSE (e.elev.invert);
 
 	const auto a = prepareevents::toA3tEvent (shot);
-	EXPECT_EQ (4.0, a.speed);
+	EXPECT_EQ (a3t::NoteValue::sixteenth, a.speed);
 	EXPECT_EQ (std::optional<double> (30.0), a.elevDepth);
-	EXPECT_EQ (2.0, a.elevRate);
+	EXPECT_EQ (std::optional<a3t::NoteValue> (a3t::NoteValue::oneBar), a.elevRate);
 	EXPECT_FALSE (a.elevBase.has_value());
 }
 
@@ -643,7 +643,11 @@ namespace
 				result.shape = (Shape) i;
 		result.lengthBars = e["bars"];
 		result.reversed = e["reversed"];
-		result.speed = e.hasProperty ("speed") ? (double) e["speed"] : 1.0;   // missing is x1
+		// The Python writes the retired numbers or none: a hand event reads as the shape's default; a prepared one is
+		// the rules' own, which speedOf makes a lap in its bars (ORBIT) or a hop a beat.
+		const auto prepared = e["origin"].toString() != "hand";
+		result.speed = prepared ? eventrules::speedOf (eventrules::Shot { 0, 0.0, (eventrules::Shape) (int) result.shape, result.lengthBars })
+								: motionlite::defaultSpeed (result.shape);
 		result.seed = std::stoull (e["seed"].toString().toStdString());
 		result.active = e["active"];
 		result.origin = e["origin"].toString() == "hand" ? Origin::hand : Origin::prepared;

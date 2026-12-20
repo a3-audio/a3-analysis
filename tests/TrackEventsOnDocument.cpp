@@ -302,7 +302,8 @@ TEST_F(TrackEventsOnDocument, EditsOfShotsStillBehaveAsBefore)
     const double offsets[] = {0.0, 0.0, 0.0, 0.5e-6, 1e-6, 1.5e-6, -0.9e-6, 2.5e-6};
     const double nudges[] = {0.0, 1.0, -1.0, 0.5, -0.5, 1e-6, -1e-6, 0.25, 4.0};
     const double lengths[] = {0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 3.0};
-    const double speeds[] = {0.25, 0.5, 1.0, 2.0, 4.0, 3.0};
+    const a3t::NoteValue speeds[] = {a3t::NoteValue::thirtySecond, a3t::NoteValue::eighthTriplet, a3t::NoteValue::quarter,
+                                     a3t::NoteValue::halfDotted,   a3t::NoteValue::oneBar,        a3t::NoteValue::eightBars};
     auto pick = [&rng](int n) { return (int)(rng() % (std::uint64_t)n); };
     auto beat = [&] { return pick(48) * 0.5 + offsets[pick(8)]; };
     auto randomEvent = [&] {

@@ -44,7 +44,7 @@ public:
 	bool lengthUp (int stem);
 	bool setLength (int stem, double bars);   // a restored session; anything outside the valid set is 4
 	bool setReversed (int stem, bool reversed);   // the stem's ORBIT (and CROSS) direction, for its presses
-	bool setSpeed (int stem, double speed);       // the stem's tempo step (motionlite::validSpeed), for its presses
+	bool setSpeed (int stem, a3t::NoteValue speed);   // the stem's note value, for its presses
 	bool setElevation (int stem, const motionlite::ElevationMod&);   // the stem's height settings, for its presses
 
 	// Message thread. The track's events, sorted by beat (EventList keeps them so).
@@ -88,7 +88,7 @@ public:
 	motionlite::PadState stemState (int stem) const;   // running, else armed, else idle
 	double lengthBars (int stem) const;
 	bool reversed (int stem) const;   // as the message thread last asked, like lengthBars
-	double speed (int stem) const;    // likewise
+	a3t::NoteValue speed (int stem) const;   // likewise
 	motionlite::ElevationMod elevation (int stem) const;   // likewise (message thread)
 	spatial::Pose posePlayed (int stem) const;
 	std::optional<std::pair<int, int>> progress (int stem) const;   // beat now, beats in all
@@ -105,7 +105,7 @@ private:
 		std::uint64_t seed = 0;
 		double bars = 0.0;
 		bool reversed = false;
-		double speed = motionlite::defaultSpeed;
+		a3t::NoteValue speed = a3t::defaultLapRate;
 		motionlite::ElevationMod elev;
 	};
 
@@ -130,7 +130,8 @@ private:
 	std::array<Published, stems> published {};
 	std::array<std::atomic<double>, stems> lengthMirror { 4.0, 4.0, 4.0, 4.0 };
 	std::array<std::atomic<bool>, stems> reversedMirror { false, false, false, false };
-	std::array<std::atomic<double>, stems> speedMirror { 1.0, 1.0, 1.0, 1.0 };
+	std::array<std::atomic<a3t::NoteValue>, stems> speedMirror { a3t::defaultLapRate, a3t::defaultLapRate, a3t::defaultLapRate,
+																 a3t::defaultLapRate };
 	std::array<motionlite::ElevationMod, stems> elevationMirror {};   // message thread only, as the stem was last asked
 
 	EventBank eventBank;

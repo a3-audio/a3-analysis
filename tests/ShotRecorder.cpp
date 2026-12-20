@@ -116,18 +116,17 @@ TEST (ShotRecorder, PausedPressWithoutAGridIsNoEvent)
 
 TEST (ShotRecorder, APressKeepsTheStemsSpeed)
 {
-	EXPECT_DOUBLE_EQ (eventForPress (0, Shape::ping, true, 1.0, 1.0, false, 0, false, 2.0)->speed, 2.0);
-	EXPECT_DOUBLE_EQ (eventForPress (0, Shape::ping, false, 1.0, 1.0, false, 0, false, 0.25)->speed, 0.25);
-	EXPECT_DOUBLE_EQ (eventAtPlayhead (0, Shape::scat, 4.0, 1.0, false, 0, true, 4.0)->speed, 4.0);
-	EXPECT_DOUBLE_EQ (eventForPress (0, Shape::ping, true, 1.0, 1.0, false, 0, false, 3.0)->speed, 1.0)
-		<< "an invalid speed reads as x1, as in MotionLite";
-	EXPECT_DOUBLE_EQ (eventForPress (0, Shape::ping, true, 1.0, 1.0, false, 0, false)->speed, 1.0) << "x1 unless given";
+	EXPECT_EQ (eventForPress (0, Shape::ping, true, 1.0, 1.0, false, 0, false, a3t::NoteValue::eighth)->speed, a3t::NoteValue::eighth);
+	EXPECT_EQ (eventForPress (0, Shape::ping, false, 1.0, 1.0, false, 0, false, a3t::NoteValue::twoBars)->speed, a3t::NoteValue::twoBars);
+	EXPECT_EQ (eventAtPlayhead (0, Shape::scat, 4.0, 1.0, false, 0, true, a3t::NoteValue::sixteenthTriplet)->speed, a3t::NoteValue::sixteenthTriplet);
+	EXPECT_EQ (eventForPress (0, Shape::ping, true, 1.0, 1.0, false, 0, false)->speed, a3t::NoteValue::quarter) << "a hop a beat unless given";
+	EXPECT_EQ (eventForPress (0, Shape::orbit, true, 1.0, 1.0, false, 0, false)->speed, a3t::NoteValue::oneBar) << "a lap a bar unless given";
 }
 
 // What the recorder gives goes into the document as the a3t shot it is.
 TEST (ShotRecorder, ARecordedShotGoesIntoTheDocument)
 {
-	const auto e = eventForPress (2, Shape::rise, false, 9.3, 2.0, true, 42, false, 2.0);
+	const auto e = eventForPress (2, Shape::rise, false, 9.3, 2.0, true, 42, false, a3t::NoteValue::eighth);
 	ASSERT_TRUE (e.has_value());
 	EventDocument doc ({});
 	const auto placed = doc.add (a3tadapter::toA3tShot (*e));
@@ -140,7 +139,7 @@ TEST (ShotRecorder, ARecordedShotGoesIntoTheDocument)
 	EXPECT_EQ (shot.shape, a3t::Shape::rise);
 	EXPECT_DOUBLE_EQ (shot.bars, 2.0);
 	EXPECT_TRUE (shot.reversed);
-	EXPECT_DOUBLE_EQ (shot.speed, 2.0);
+	EXPECT_EQ (shot.speed, a3t::NoteValue::eighth);
 	EXPECT_EQ (shot.seed, 42u);
 	EXPECT_EQ (shot.origin, a3t::Origin::hand);
 	EXPECT_EQ (a3tadapter::shotAsIs (shot).beat, e->beat) << "and comes back as the deck's event";
@@ -151,14 +150,14 @@ TEST (ShotRecorder, ANewEventCarriesTheStemsElevationSettings)
 	motionlite::ElevationMod elev;
 	elev.base = 30.0f;
 	elev.depth = 20.0f;
-	elev.rate = 2.0;
+	elev.rate = a3t::NoteValue::twoBars;
 	elev.invert = true;
-	const auto pressed = eventForPress (1, Shape::orbit, true, 9.0, 2.0, false, 7, false, motionlite::defaultSpeed, elev);
+	const auto pressed = eventForPress (1, Shape::orbit, true, 9.0, 2.0, false, 7, false, std::nullopt, elev);
 	ASSERT_TRUE (pressed.has_value());
 	EXPECT_EQ (pressed->elev.base, 30.0f);
 	EXPECT_TRUE (pressed->elev.invert);
-	const auto placed = eventAtPlayhead (1, Shape::rise, 9.0, 2.0, false, 7, false, motionlite::defaultSpeed, elev);
+	const auto placed = eventAtPlayhead (1, Shape::rise, 9.0, 2.0, false, 7, false, std::nullopt, elev);
 	ASSERT_TRUE (placed.has_value());
 	EXPECT_EQ (placed->elev.depth, 20.0f);
-	EXPECT_DOUBLE_EQ (placed->elev.rate, 2.0);
+	EXPECT_EQ (placed->elev.rate, a3t::NoteValue::twoBars);
 }

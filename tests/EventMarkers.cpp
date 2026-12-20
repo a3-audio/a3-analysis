@@ -173,7 +173,7 @@ TEST (EventMarkers, ShotLengthFromBars)
 	stemevents::EventList shots;
 	auto two = shot (0, 0.0, motionlite::Shape::orbit, true);
 	two.lengthBars = 2.0;
-	two.speed = 4.0;
+	two.speed = a3t::NoteValue::sixteenth;
 	auto quarter = shot (1, 0.0, motionlite::Shape::ping);
 	quarter.lengthBars = 0.25;
 	auto odd = shot (2, 0.0, motionlite::Shape::rise);

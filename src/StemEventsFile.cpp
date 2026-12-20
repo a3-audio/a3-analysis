@@ -78,15 +78,16 @@ namespace stemevents
 			return value && *value > 0.0 ? *value : unknownBars;
 		}
 
-		// "speed" (2026-11-10, file version 1 still) is optional: missing is x1, and so is
-		// anything but 0.25, 0.5, 1, 2 or 4 (motionlite::validSpeed). An app from before
-		// ignores the field and plays every event at x1.
-		double speedFrom (const juce::var& event)
+		// "speed" is optional: a note value's token (a3t/NoteValue.h, file version 2). Missing, a number of version 1's
+		// x1/4..x4 set or an unknown token is the shape's default.
+		std::optional<a3t::NoteValue> noteValueFrom (const juce::var& v)
 		{
-			if (! event.hasProperty ("speed"))
-				return motionlite::defaultSpeed;
-			const auto value = finiteNumber (event["speed"]);
-			return value ? motionlite::validSpeed (*value) : motionlite::defaultSpeed;
+			return v.isString() ? a3t::noteValueFromToken (v.toString().toStdString()) : std::nullopt;
+		}
+
+		a3t::NoteValue speedFrom (const juce::var& event, motionlite::Shape shape)
+		{
+			return noteValueFrom (event["speed"]).value_or (motionlite::defaultSpeed (shape));
 		}
 
 		bool hasAll (const juce::var& v, std::initializer_list<const char*> names)
@@ -115,7 +116,7 @@ namespace stemevents
 			e.shape = *shape;
 			e.lengthBars = barsFrom (v["bars"]);
 			e.reversed = (bool) v["reversed"];
-			e.speed = speedFrom (v);
+			e.speed = speedFrom (v, *shape);
 			e.seed = *seed;
 			e.active = (bool) v["active"];
 			e.origin = *origin;
@@ -130,7 +131,7 @@ namespace stemevents
 			object->setProperty ("shape", shapeName (e.shape));
 			object->setProperty ("bars", e.lengthBars);
 			object->setProperty ("reversed", e.reversed);
-			object->setProperty ("speed", motionlite::validSpeed (e.speed));
+			object->setProperty ("speed", a3t::noteValueToken (e.speed));
 			object->setProperty ("seed", juce::String (std::to_string (e.seed)));
 			object->setProperty ("active", e.active);
 			object->setProperty ("origin", e.origin == Origin::prepared ? "prepared" : "hand");
@@ -157,9 +158,9 @@ namespace stemevents
 
 	namespace
 	{
-		// The document's events, when its frame is a version-1 file; else none, with `loaded` set to what
+		// The document's events, when its frame is a file of a known version; else none, with `loaded` set to what
 		// it is (none for no file, newer, or damaged).
-		std::optional<juce::var> versionOneEvents (const juce::File& file, Loaded& loaded)
+		std::optional<juce::var> knownVersionEvents (const juce::File& file, Loaded& loaded)
 		{
 			if (! file.existsAsFile())
 				return std::nullopt;
@@ -202,7 +203,9 @@ namespace stemevents
 			const bool textsOk = v["seed"].isString() && seedFromText (v["seed"].toString())
 				&& v["shape"].isString() && shapeFromName (v["shape"].toString())
 				&& v["origin"].isString() && originFromName (v["origin"].toString());
-			const bool speedOk = ! v.hasProperty ("speed") || isOneOf (v["speed"], { 0.25, 0.5, 1.0, 2.0, 4.0 });
+			// A version-1 number of the retired set is the Python's valid speed; it reads as the shape's default.
+			const bool speedOk = ! v.hasProperty ("speed") || noteValueFrom (v["speed"]).has_value()
+				|| isOneOf (v["speed"], { 0.25, 0.5, 1.0, 2.0, 4.0 });
 			return stemOk && beatOk && textsOk && isOneOf (v["bars"], { 0.25, 0.5, 1.0, 2.0, 4.0, 8.0 })
 				&& v["reversed"].isBool() && v["active"].isBool() && speedOk;
 		}
@@ -211,7 +214,7 @@ namespace stemevents
 	Loaded load (const juce::File& file)
 	{
 		Loaded loaded;
-		const auto events = versionOneEvents (file, loaded);
+		const auto events = knownVersionEvents (file, loaded);
 		if (! events)
 			return loaded;
 
@@ -225,7 +228,7 @@ namespace stemevents
 	Loaded loadStrict (const juce::File& file)
 	{
 		Loaded loaded;
-		const auto events = versionOneEvents (file, loaded);
+		const auto events = knownVersionEvents (file, loaded);
 		if (! events)
 			return loaded;
 

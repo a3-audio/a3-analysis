@@ -8,6 +8,7 @@
 #include <cmath>
 
 using namespace motionlite;
+using a3t::NoteValue;
 
 namespace
 {
@@ -19,10 +20,12 @@ namespace
 	Clock at (double beat, bool playing = true) { return { beat, 120.0, 1.0, playing }; }
 	Clock noGrid() { return { std::nullopt, 120.0, 1.0, true }; }
 
+	// The pads' tests below were written for a lap in the default 4-bar shot: that is a lap every four bars.
 	StemMotion makeMotion()
 	{
 		StemMotion motion;
 		motion.setHome (home);
+		motion.setSpeed (NoteValue::fourBars);
 		return motion;
 	}
 
@@ -46,9 +49,10 @@ namespace
 TEST (MotionLite, OrbitTurnsOnceAndEndsHome)
 {
 	const double L = 16.0;
-	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, L / 4, L, 0).azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f);
-	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, L / 2, L, 0).azimuth, home.azimuth - 180.0f), 0.0f, 1e-3f);
-	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, L, L, 0).azimuth, home.azimuth), 0.0f, 1e-3f);
+	const auto lap = NoteValue::fourBars;
+	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, L / 4, L, 0, false, lap).azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f);
+	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, L / 2, L, 0, false, lap).azimuth, home.azimuth - 180.0f), 0.0f, 1e-3f);
+	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, L, L, 0, false, lap).azimuth, home.azimuth), 0.0f, 1e-3f);
 	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, 3.0, L, 0).elevation, home.elevation);
 	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, 3.0, L, 0).width, home.width);
 }
@@ -302,8 +306,8 @@ TEST (MotionLite, AOneBeatCrossOrScatHoldsItsFirstHit)
 // ORBIT turns once in its beat, RISE tops at the middle of it and is home at its end.
 TEST (MotionLite, AOneBeatOrbitTurnsOnceAndARiseTopsInTheMiddle)
 {
-	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, 0.25, 1.0, 0).azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f);
-	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, 0.5, 1.0, 0).azimuth, home.azimuth - 180.0f), 0.0f, 1e-3f);
+	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, 0.25, 1.0, 0, false, NoteValue::quarter).azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f);
+	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, 0.5, 1.0, 0, false, NoteValue::quarter).azimuth, home.azimuth - 180.0f), 0.0f, 1e-3f);
 	EXPECT_NEAR (shapePose (Shape::rise, home, 0.5, 1.0, 0).elevation, 60.0f, 1e-3f);
 	EXPECT_NEAR (shapePose (Shape::rise, home, 0.999, 1.0, 0).elevation, home.elevation, 0.1f);
 }
@@ -614,7 +618,7 @@ TEST (MotionLite, ReversedOrbitMirrorsTheCircle)
 	const double L = 16.0;
 	for (double t : { 2.0, 4.0, 9.5 })
 	{
-		const auto pose = shapePose (Shape::orbit, home, t, L, 0, true);
+		const auto pose = shapePose (Shape::orbit, home, t, L, 0, true, NoteValue::fourBars);
 		EXPECT_NEAR (wrapDiff (pose.azimuth, home.azimuth + static_cast<float> (360.0 * t / L)), 0.0f, 1e-3f);
 		EXPECT_FLOAT_EQ (pose.elevation, home.elevation);
 	}
@@ -706,14 +710,14 @@ TEST (MotionLite, AReversedOrbitWrapsAtTheSeamAndNeverReadsPlus180)
 		const spatial::Pose start { homeAzimuth, 0.0f, 60.0f };
 		for (double t : { 1.0e-9, 1.0e-5, 0.01, L / 2.0, L / 2.0 + 1.0e-9 })
 		{
-			const auto azimuth = shapePose (Shape::orbit, start, t, L, 0, true).azimuth;
+			const auto azimuth = shapePose (Shape::orbit, start, t, L, 0, true, NoteValue::fourBars).azimuth;
 			ASSERT_LT (azimuth, 180.0f) << homeAzimuth << " at " << t;
 			ASSERT_GE (azimuth, -180.0f) << homeAzimuth << " at " << t;
 			EXPECT_NEAR (wrapDiff (azimuth, homeAzimuth + static_cast<float> (360.0 * t / L)), 0.0f, 1e-3f)
 				<< homeAzimuth << " at " << t;
 		}
 	}
-	EXPECT_GT (shapePose (Shape::orbit, home, 1.0e-3, L, 0, true).azimuth, home.azimuth) << "turning the other way";
+	EXPECT_GT (shapePose (Shape::orbit, home, 1.0e-3, L, 0, true, NoteValue::fourBars).azimuth, home.azimuth) << "turning the other way";
 }
 
 TEST (MotionLite, StartEventReplacesAReturningShotWithAFreshStart)
@@ -749,75 +753,87 @@ TEST (MotionLite, AnArmedPressKeepsTheDirectionItWasPressedWith)
 }
 
 //==============================================================================
-// The tempo of a shot, beat-related (2026-11-10): a stem's step from x1/4 to x4.
-TEST (MotionLite, SpeedStepsAreTheFiveAndAnythingElseIsOne)
+// The speed of a shot is a note value (2026-12-20), as a DAW's synced LFO rate: an ORBIT laps, a CROSS or SCAT
+// hops, once per note value -- whatever the shot's length.
+TEST (MotionLite, TheDefaultSpeedIsALapABarAndAHopABeat)
 {
-	for (const double speed : { 0.25, 0.5, 1.0, 2.0, 4.0 })
-		EXPECT_DOUBLE_EQ (validSpeed (speed), speed);
-	for (const double speed : { 0.0, -1.0, 3.0, 8.0, 0.125, std::nan (""), HUGE_VAL })
-		EXPECT_DOUBLE_EQ (validSpeed (speed), 1.0) << speed;
-	EXPECT_DOUBLE_EQ (fasterSpeed (1.0), 2.0);
-	EXPECT_DOUBLE_EQ (fasterSpeed (4.0), 4.0) << "clamped";
-	EXPECT_DOUBLE_EQ (slowerSpeed (1.0), 0.5);
-	EXPECT_DOUBLE_EQ (slowerSpeed (0.25), 0.25) << "clamped";
-	EXPECT_DOUBLE_EQ (fasterSpeed (3.0), 2.0) << "from the default";
+	EXPECT_EQ (defaultSpeed (Shape::orbit), NoteValue::oneBar);
+	EXPECT_EQ (defaultSpeed (Shape::ping), NoteValue::quarter);
+	EXPECT_EQ (defaultSpeed (Shape::scat), NoteValue::quarter);
+	EXPECT_EQ (StemMotion().speed(), NoteValue::oneBar) << "a stem's pads start at the lap's default";
 }
 
-TEST (MotionLite, AnOrbitTurnsSpeedLapsInItsLength)
+TEST (MotionLite, AnOrbitLapsOncePerNoteValue)
 {
 	const double L = 16.0;
-	const auto turnAt = [L] (double t, double speed, bool reversed = false)
+	const auto turnAt = [L] (double t, NoteValue speed, bool reversed = false)
 	{ return wrapDiff (shapePose (Shape::orbit, home, t, L, 0, reversed, speed).azimuth, home.azimuth); };
-	EXPECT_NEAR (std::abs (turnAt (L / 4, 2.0)), 180.0f, 1e-3f) << "x2: half a lap in a quarter of the length";
-	EXPECT_NEAR (std::abs (turnAt (L / 2, 2.0)), 0.0f, 1e-3f) << "x2: the first of two laps done half-way";
-	EXPECT_NEAR (turnAt (3 * L / 8, 2.0), 90.0f, 1e-3f) << "on into the second lap";
-	EXPECT_NEAR (std::abs (turnAt (L / 8, 4.0)), 180.0f, 1e-3f);
-	EXPECT_NEAR (turnAt (L / 2, 0.5), -90.0f, 1e-3f) << "x1/2: half a lap in the length";
-	EXPECT_NEAR (turnAt (L / 2, 0.25), -45.0f, 1e-3f);
-	EXPECT_NEAR (turnAt (L / 4, 2.0, true), -180.0f, 1e-3f) << "reversed, as fast";
-	EXPECT_NEAR (turnAt (L / 4, 0.5, true), 45.0f, 1e-3f);
-	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, L, L, 0, false, 0.5).azimuth, home.azimuth) << "home after the length";
-	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, 3.0, L, 0, false, 1.0).azimuth,
-					 shapePose (Shape::orbit, home, 3.0, L, 0).azimuth) << "x1 is the orbit as before";
+	EXPECT_NEAR (std::abs (turnAt (1.0, NoteValue::half)), 180.0f, 1e-3f) << "1/2: half a lap in a beat";
+	EXPECT_NEAR (std::abs (turnAt (2.0, NoteValue::half)), 0.0f, 1e-3f) << "a lap in two beats";
+	EXPECT_NEAR (turnAt (2.5, NoteValue::half), -90.0f, 1e-3f) << "on into the second lap";
+	EXPECT_NEAR (turnAt (1.0, NoteValue::oneBar), -90.0f, 1e-3f) << "1 bar: a quarter lap a beat";
+	EXPECT_NEAR (turnAt (1.0, NoteValue::quarterDotted), 120.0f, 1e-3f) << "1/4.: 2/3 of a lap a beat";
+	EXPECT_NEAR (std::abs (turnAt (1.0 / 3.0, NoteValue::quarterTriplet)), 180.0f, 1e-3f) << "1/4T: half a lap in a third";
+	EXPECT_NEAR (turnAt (1.0, NoteValue::oneBar, true), 90.0f, 1e-3f) << "reversed, as fast";
+	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, L, L, 0, false, NoteValue::half).azimuth, home.azimuth) << "home after the length";
+}
+
+// The bug the note values fix: a lap took the whole event, so a long ORBIT turned slower than a short one at the
+// same setting. Now the same note value turns at the same angular speed on a 2-bar and on a 16-bar ORBIT.
+TEST (MotionLite, TheSameNoteValueTurnsAsFastOnAShortAndALongOrbit)
+{
+	for (const auto speed : { NoteValue::eighth, NoteValue::quarter, NoteValue::quarterTriplet, NoteValue::oneBar, NoteValue::twoBars })
+		for (const double t : { 0.3, 1.0, 2.75, 5.5 })
+		{
+			const auto shortOrbit = shapePose (Shape::orbit, home, t, shotLengthBeats (2.0), 0, false, speed).azimuth;
+			const auto longOrbit = shapePose (Shape::orbit, home, t, 16.0 * beatsPerBar, 0, false, speed).azimuth;
+			EXPECT_NEAR (wrapDiff (shortOrbit, longOrbit), 0.0f, 1e-3f) << a3t::noteValueText (speed) << " at " << t;
+		}
 }
 
 namespace
 {
-	// The hops of CROSS and SCAT at a speed are those of x1, at speed times the rate:
-	// hop n (counted from 0) is the n-th beat's hit of the x1 shot.
-	void expectHopsAt (Shape shape, double speed)
+	// The hops of CROSS and SCAT at a note value are those of the quarter, each held for the note value:
+	// hop n (counted from 0) is the n-th beat's hit of the quarter's shot.
+	void expectHopsAt (Shape shape, NoteValue speed)
 	{
-		const double L = 32.0, longX1 = 1000.0;
+		const double L = 32.0, longX1 = 1000.0, hopBeats = a3t::lengthInBeats (speed);
 		for (const bool reversed : { false, true })
 			for (std::uint64_t seed : { 1ull, 42ull })
-				for (int hop = 0; (hop + 1) / speed <= L - 1.0; ++hop)
+				for (int hop = 0; (hop + 1) * hopBeats <= L - 1.0; ++hop)
 					for (const double into : { 0.05, 0.5, 0.95 })
 					{
-						const auto t = (hop + into) / speed;
+						const auto t = (hop + into) * hopBeats;
 						const auto hit = shapePose (shape, home, t, L, seed, reversed, speed);
-						const auto x1 = shapePose (shape, home, hop + into, longX1, seed, reversed);
-						ASSERT_FLOAT_EQ (hit.azimuth, x1.azimuth) << "hop " << hop << " at x" << speed;
-						ASSERT_FLOAT_EQ (hit.elevation, x1.elevation) << "hop " << hop << " at x" << speed;
+						const auto x1 = shapePose (shape, home, hop + into, longX1, seed, reversed, NoteValue::quarter);
+						ASSERT_FLOAT_EQ (hit.azimuth, x1.azimuth) << "hop " << hop << " at " << a3t::noteValueText (speed);
+						ASSERT_FLOAT_EQ (hit.elevation, x1.elevation) << "hop " << hop << " at " << a3t::noteValueText (speed);
 					}
 	}
+
+	const NoteValue hopValues[] = { NoteValue::thirtySecond, NoteValue::sixteenth, NoteValue::eighthTriplet, NoteValue::eighth,
+									NoteValue::eighthDotted, NoteValue::quarter, NoteValue::half, NoteValue::oneBar };
 }
 
-TEST (MotionLite, CrossHopsSpeedTimesABeat)
+TEST (MotionLite, CrossHopsOncePerNoteValue)
 {
-	for (const double speed : { 0.25, 0.5, 1.0, 2.0, 4.0 })
+	for (const auto speed : hopValues)
 		expectHopsAt (Shape::ping, speed);
-	// x1/2 holds each target for two beats, x2 changes it every half beat.
-	EXPECT_FLOAT_EQ (shapePose (Shape::ping, home, 2.1, 16.0, 7, false, 0.5).azimuth,
-					 shapePose (Shape::ping, home, 3.9, 16.0, 7, false, 0.5).azimuth);
-	EXPECT_NE (shapePose (Shape::ping, home, 1.9, 16.0, 7, false, 0.5).azimuth,
-			   shapePose (Shape::ping, home, 2.1, 16.0, 7, false, 0.5).azimuth);
-	EXPECT_NE (shapePose (Shape::ping, home, 0.2, 16.0, 7, false, 2.0).azimuth,
-			   shapePose (Shape::ping, home, 0.7, 16.0, 7, false, 2.0).azimuth);
+	// 1/2 holds each target for two beats, 1/8 changes it every half beat.
+	EXPECT_FLOAT_EQ (shapePose (Shape::ping, home, 2.1, 16.0, 7, false, NoteValue::half).azimuth,
+					 shapePose (Shape::ping, home, 3.9, 16.0, 7, false, NoteValue::half).azimuth);
+	EXPECT_NE (shapePose (Shape::ping, home, 1.9, 16.0, 7, false, NoteValue::half).azimuth,
+			   shapePose (Shape::ping, home, 2.1, 16.0, 7, false, NoteValue::half).azimuth);
+	EXPECT_NE (shapePose (Shape::ping, home, 0.2, 16.0, 7, false, NoteValue::eighth).azimuth,
+			   shapePose (Shape::ping, home, 0.7, 16.0, 7, false, NoteValue::eighth).azimuth);
+	EXPECT_NE (shapePose (Shape::ping, home, 0.3, 16.0, 7, false, NoteValue::quarterTriplet).azimuth,
+			   shapePose (Shape::ping, home, 0.7, 16.0, 7, false, NoteValue::quarterTriplet).azimuth)
+		<< "1/4T: the next hit two thirds of a beat on";
 }
 
-TEST (MotionLite, ScatHopsSpeedTimesABeat)
+TEST (MotionLite, ScatHopsOncePerNoteValue)
 {
-	for (const double speed : { 0.25, 0.5, 1.0, 2.0, 4.0 })
+	for (const auto speed : hopValues)
 		expectHopsAt (Shape::scat, speed);
 }
 
@@ -825,27 +841,27 @@ TEST (MotionLite, TheLastBeatGoesHomeAtEverySpeed)
 {
 	const double L = 16.0;
 	for (const auto shape : { Shape::ping, Shape::scat })
-		for (const double speed : { 0.25, 0.5, 2.0, 4.0 })
+		for (const auto speed : hopValues)
 			for (const double t : { L - 1.0, L - 0.6, L - 0.1 })
 			{
 				const auto pose = shapePose (shape, home, t, L, 7, false, speed);
-				EXPECT_FLOAT_EQ (pose.azimuth, home.azimuth) << "x" << speed << " at " << t;
-				EXPECT_FLOAT_EQ (pose.elevation, home.elevation) << "x" << speed << " at " << t;
+				EXPECT_FLOAT_EQ (pose.azimuth, home.azimuth) << a3t::noteValueText (speed) << " at " << t;
+				EXPECT_FLOAT_EQ (pose.elevation, home.elevation) << a3t::noteValueText (speed) << " at " << t;
 			}
 }
 
-TEST (MotionLite, AQuarterBarCrossHopsWithinItsBeatAtX2)
+TEST (MotionLite, AQuarterBarCrossHopsWithinItsBeatAtAnEighth)
 {
-	const auto first = shapePose (Shape::ping, home, 0.2, 1.0, 7, false, 2.0).azimuth;
+	const auto first = shapePose (Shape::ping, home, 0.2, 1.0, 7, false, NoteValue::eighth).azimuth;
 	EXPECT_FLOAT_EQ (first, shapePose (Shape::ping, home, 0.4, 1.0, 7).azimuth) << "the first hit";
-	EXPECT_FLOAT_EQ (shapePose (Shape::ping, home, 0.7, 1.0, 7, false, 2.0).azimuth, shapePose (Shape::ping, home, 1.4, 16.0, 7).azimuth)
+	EXPECT_FLOAT_EQ (shapePose (Shape::ping, home, 0.7, 1.0, 7, false, NoteValue::eighth).azimuth, shapePose (Shape::ping, home, 1.4, 16.0, 7).azimuth)
 		<< "the second, on the half beat; no beat goes home in a one-beat shot";
-	EXPECT_FLOAT_EQ (shapePose (Shape::ping, home, 0.7, 1.0, 7, false, 0.5).azimuth, first) << "x1/2 holds the first";
+	EXPECT_FLOAT_EQ (shapePose (Shape::ping, home, 0.7, 1.0, 7, false, NoteValue::half).azimuth, first) << "1/2 holds the first";
 }
 
 TEST (MotionLite, RiseIgnoresTheSpeed)
 {
-	for (const double speed : { 0.25, 0.5, 2.0, 4.0 })
+	for (const auto speed : hopValues)
 		for (const double t : { 0.5, 3.0, 7.5 })
 		{
 			const auto plain = shapePose (Shape::rise, home, t, 8.0, 5);
@@ -855,14 +871,11 @@ TEST (MotionLite, RiseIgnoresTheSpeed)
 		}
 }
 
-TEST (MotionLite, SetSpeedTakesOnlyTheFiveSteps)
+TEST (MotionLite, SetSpeedTakesTheNoteValue)
 {
 	StemMotion motion;
-	EXPECT_DOUBLE_EQ (motion.speed(), 1.0);
-	motion.setSpeed (4.0);
-	EXPECT_DOUBLE_EQ (motion.speed(), 4.0);
-	motion.setSpeed (3.0);
-	EXPECT_DOUBLE_EQ (motion.speed(), 1.0);
+	motion.setSpeed (NoteValue::sixteenthDotted);
+	EXPECT_EQ (motion.speed(), NoteValue::sixteenthDotted);
 }
 
 // The speed is taken at the press, as the direction: changing it while the
@@ -870,37 +883,53 @@ TEST (MotionLite, SetSpeedTakesOnlyTheFiveSteps)
 TEST (MotionLite, APressUsesTheStemsSpeedAndAnArmedOneKeepsIt)
 {
 	auto motion = makeMotion();
-	motion.setSpeed (2.0);
+	motion.setSpeed (NoteValue::twoBars);
 	motion.advance (at (5.0), 0.0);
 	motion.press (Shape::orbit, false, 1);
-	motion.setSpeed (0.5);
+	motion.setSpeed (NoteValue::eighth);
 	motion.advance (at (7.9), 0.0);
 	motion.advance (at (8.0), 0.0);
 	ASSERT_EQ (motion.state (Shape::orbit), PadState::running);
 	motion.advance (at (8.0), 2 * beatSeconds);   // t = 2 beats of 16
 	const auto frame = motion.advance (at (8.0), 0.0);
-	EXPECT_NEAR (wrapDiff (frame.pose.azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f) << "x2, as pressed";
+	EXPECT_NEAR (wrapDiff (frame.pose.azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f) << "2 bars a lap, as pressed";
 	EXPECT_EQ (motion.progress(), (std::pair<int, int> { 3, 16 })) << "the length is in beats, whatever the speed";
 }
 
 TEST (MotionLite, StartEventUsesItsOwnSpeed)
 {
 	auto motion = makeMotion();
-	motion.setSpeed (4.0);
+	motion.setSpeed (NoteValue::sixteenth);
 	motion.advance (at (5.0), 0.0);
-	motion.startEvent (Shape::orbit, false, 1.0, 1, 0.5);   // 4 beats, half a lap
+	motion.startEvent (Shape::orbit, false, 1.0, 1, NoteValue::twoBars);   // 4 beats, half a lap
 	motion.advance (at (5.0), 0.0);
 	motion.advance (at (5.0), 2 * beatSeconds);
 	const auto frame = motion.advance (at (5.0), 0.0);
 	EXPECT_NEAR (wrapDiff (frame.pose.azimuth, home.azimuth - 90.0f), 0.0f, 1e-3f);
-	EXPECT_DOUBLE_EQ (motion.speed(), 4.0) << "the stem's own step stays";
+	EXPECT_EQ (motion.speed(), NoteValue::sixteenth) << "the stem's own speed stays";
+}
+
+// The height's wave too: one per note value, as fast on a long shot as on a short one.
+TEST (MotionLite, TheSameRateWavesAsFastOnAShortAndALongShot)
+{
+	ElevationMod m;
+	m.depth = 30.0f;
+	m.rate = NoteValue::oneBar;
+	for (const auto shape : { Shape::orbit, Shape::ping, Shape::rise })
+		for (const double t : { 0.5, 1.0, 2.0, 3.5, 5.0 })
+		{
+			const auto shortShot = shapePose (shape, home, t, 8.0, 0, false, std::nullopt, m).elevation;
+			const auto longShot = shapePose (shape, home, t, 64.0, 0, false, std::nullopt, m).elevation;
+			EXPECT_NEAR (shortShot, longShot, 1e-3f) << "shape " << (int) shape << " at " << t;
+		}
 }
 
 // ---- height modulation (2026-12-15): base, depth, rate and invert of a shot's elevation -------------------------
 
 namespace
 {
-	ElevationMod mod (std::optional<float> base, std::optional<float> depth, double rate = 1.0, bool invert = false)
+	ElevationMod mod (std::optional<float> base, std::optional<float> depth, std::optional<NoteValue> rate = std::nullopt,
+					  bool invert = false)
 	{
 		ElevationMod m;
 		m.base = base;
@@ -912,7 +941,7 @@ namespace
 
 	float elevationAt (Shape shape, double t, const ElevationMod& m, double length = 16.0)
 	{
-		return shapePose (shape, home, t, length, 0, false, defaultSpeed, m).elevation;
+		return shapePose (shape, home, t, length, 0, false, std::nullopt, m).elevation;
 	}
 }
 
@@ -922,7 +951,7 @@ TEST (MotionLite, NoModulationIsTheShapeAsItAlwaysPlayed)
 		for (double t = 0.0; t <= 16.0; t += 0.75)
 		{
 			const auto plain = shapePose (shape, home, t, 16.0, 5);
-			const auto same = shapePose (shape, home, t, 16.0, 5, false, defaultSpeed, ElevationMod {});
+			const auto same = shapePose (shape, home, t, 16.0, 5, false, std::nullopt, ElevationMod {});
 			EXPECT_FLOAT_EQ (plain.elevation, same.elevation) << t;
 			EXPECT_FLOAT_EQ (plain.azimuth, same.azimuth) << t;
 		}
@@ -931,11 +960,11 @@ TEST (MotionLite, NoModulationIsTheShapeAsItAlwaysPlayed)
 // RISE's old constants are the preset: the home height, up to 60, one cycle across the event.
 TEST (MotionLite, RiseWithItsPresetValuesIsTodaysRiseSampleForSample)
 {
-	const auto preset = mod (home.elevation, 60.0f - home.elevation, 1.0, false);
+	const auto preset = mod (home.elevation, 60.0f - home.elevation, std::nullopt, false);
 	for (double t = 0.0; t <= 16.0; t += 0.5)
 	{
 		const auto today = shapePose (Shape::rise, home, t, 16.0, 0);
-		const auto edited = shapePose (Shape::rise, home, t, 16.0, 0, false, defaultSpeed, preset);
+		const auto edited = shapePose (Shape::rise, home, t, 16.0, 0, false, std::nullopt, preset);
 		EXPECT_NEAR (edited.elevation, today.elevation, 1e-4f) << t;
 		EXPECT_NEAR (edited.width, today.width, 1e-4f) << t;
 	}
@@ -952,29 +981,29 @@ TEST (MotionLite, RiseTakesItsBaseAndDepth)
 
 TEST (MotionLite, InvertRunsTheWaveDownwards)
 {
-	EXPECT_NEAR (elevationAt (Shape::rise, 12.0, mod (40.0f, 30.0f, 1.0, true)), 10.0f, 1e-3f);
-	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (45.0f, 20.0f, 1.0, true)), 25.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::rise, 12.0, mod (40.0f, 30.0f, std::nullopt, true)), 10.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (45.0f, 20.0f, std::nullopt, true)), 25.0f, 1e-3f);
 }
 
 // A RISE told to climb nothing (depth 0 set: A3 Tunes' STEADY azimuth with a steady or held height) holds the stem
 // still: it keeps its width too, as the narrowing only follows the climb. An unset depth narrows as RISE always did.
 TEST (MotionLite, RiseWithDepthZeroDoesNotNarrow)
 {
-	for (const auto& m : { mod (std::nullopt, 0.0f), mod (60.0f, 0.0f), mod (std::nullopt, 0.0f, 2.0, true) })
+	for (const auto& m : { mod (std::nullopt, 0.0f), mod (60.0f, 0.0f), mod (std::nullopt, 0.0f, NoteValue::twoBars, true) })
 		for (double t = 0.0; t <= 16.0; t += 0.5)
 		{
-			const auto pose = shapePose (Shape::rise, wideHome, t, 16.0, 0, false, defaultSpeed, m);
+			const auto pose = shapePose (Shape::rise, wideHome, t, 16.0, 0, false, std::nullopt, m);
 			EXPECT_FLOAT_EQ (pose.width, wideHome.width) << "t " << t;
 			EXPECT_FLOAT_EQ (pose.azimuth, wideHome.azimuth) << "t " << t;
 		}
-	EXPECT_NEAR (shapePose (Shape::rise, wideHome, 12.0, 16.0, 0, false, defaultSpeed, mod (std::nullopt, std::nullopt, 2.0)).width,
+	EXPECT_NEAR (shapePose (Shape::rise, wideHome, 12.0, 16.0, 0, false, std::nullopt, mod (std::nullopt, std::nullopt, NoteValue::twoBars)).width,
 				 riseWidthFraction * wideHome.width, 1e-2f)
 		<< "an unset depth still narrows";
 }
 
 TEST (MotionLite, RiseRateRunsMoreCyclesAcrossTheEvent)
 {
-	const auto twice = mod (20.0f, 40.0f, 2.0);   // a cycle of 8 beats: up over 4, back over 4
+	const auto twice = mod (20.0f, 40.0f, NoteValue::twoBars);   // a cycle of 8 beats: up over 4, back over 4
 	EXPECT_NEAR (elevationAt (Shape::rise, 0.0, twice), 20.0f, 1e-3f);
 	EXPECT_NEAR (elevationAt (Shape::rise, 4.0, twice), 60.0f, 1e-3f);
 	EXPECT_NEAR (elevationAt (Shape::rise, 8.0, twice), 20.0f, 1e-3f);
@@ -989,9 +1018,9 @@ TEST (MotionLite, OrbitCarriesTheWaveWhileItTurns)
 	EXPECT_NEAR (elevationAt (Shape::orbit, 0.0, m), home.elevation, 1e-3f);
 	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, m), home.elevation + 20.0f, 1e-3f);
 	EXPECT_NEAR (elevationAt (Shape::orbit, 12.0, m), home.elevation + 10.0f, 1e-3f);
-	EXPECT_NEAR (elevationAt (Shape::orbit, 4.0, mod (std::nullopt, 20.0f, 2.0)), home.elevation + 20.0f, 1e-3f)
-		<< "x2: a peak every quarter";
-	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, 4.0, 16.0, 0, false, defaultSpeed, m).azimuth,
+	EXPECT_NEAR (elevationAt (Shape::orbit, 4.0, mod (std::nullopt, 20.0f, NoteValue::twoBars)), home.elevation + 20.0f, 1e-3f)
+		<< "a wave every two bars: a peak after one";
+	EXPECT_FLOAT_EQ (shapePose (Shape::orbit, home, 4.0, 16.0, 0, false, std::nullopt, m).azimuth,
 					 shapePose (Shape::orbit, home, 4.0, 16.0, 0).azimuth)
 		<< "the azimuth is the shape's own";
 }
@@ -1005,7 +1034,7 @@ TEST (MotionLite, ABaseAloneHoldsTheStemAtThatHeight)
 TEST (MotionLite, TheWaveStaysBetweenTheFloorAndTheZenith)
 {
 	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (80.0f, 30.0f)), 90.0f, 1e-3f);
-	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (10.0f, 30.0f, 1.0, true)), 0.0f, 1e-3f);
+	EXPECT_NEAR (elevationAt (Shape::orbit, 8.0, mod (10.0f, 30.0f, std::nullopt, true)), 0.0f, 1e-3f);
 }
 
 // A start position below the horizon (A3 Tunes' START POSITION, -90..90) is the stem's own: the floor bounds the
@@ -1016,12 +1045,12 @@ TEST (MotionLite, AStartBelowTheHorizonKeepsItsHeight)
 	const auto steady = mod (std::nullopt, 0.0f);
 	for (const auto shape : { Shape::orbit, Shape::ping, Shape::rise })
 		for (double t : { 0.0, 3.0, 8.0, 13.0 })
-			EXPECT_NEAR (shapePose (shape, below, t, 16.0, 0, false, defaultSpeed, steady).elevation, -40.0f, 1e-3f)
+			EXPECT_NEAR (shapePose (shape, below, t, 16.0, 0, false, std::nullopt, steady).elevation, -40.0f, 1e-3f)
 				<< "shape " << (int) shape << " t " << t;
-	EXPECT_NEAR (shapePose (Shape::orbit, below, 8.0, 16.0, 0, false, defaultSpeed, mod (std::nullopt, 30.0f)).elevation,
+	EXPECT_NEAR (shapePose (Shape::orbit, below, 8.0, 16.0, 0, false, std::nullopt, mod (std::nullopt, 30.0f)).elevation,
 				 -10.0f, 1e-3f)
 		<< "LIFT rises from the start";
-	EXPECT_NEAR (shapePose (Shape::orbit, below, 8.0, 16.0, 0, false, defaultSpeed, mod (std::nullopt, 30.0f, 1.0, true)).elevation,
+	EXPECT_NEAR (shapePose (Shape::orbit, below, 8.0, 16.0, 0, false, std::nullopt, mod (std::nullopt, 30.0f, std::nullopt, true)).elevation,
 				 -40.0f, 1e-3f)
 		<< "an inverted wave goes no lower than its start";
 }
@@ -1029,7 +1058,7 @@ TEST (MotionLite, AStartBelowTheHorizonKeepsItsHeight)
 TEST (MotionLite, ScatKeepsItsRandomHeightAndAddsTheWave)
 {
 	const auto plain = shapePose (Shape::scat, home, 8.0, 16.0, 3).elevation;
-	const auto waved = shapePose (Shape::scat, home, 8.0, 16.0, 3, false, defaultSpeed, mod (std::nullopt, 10.0f)).elevation;
+	const auto waved = shapePose (Shape::scat, home, 8.0, 16.0, 3, false, std::nullopt, mod (std::nullopt, 10.0f)).elevation;
 	EXPECT_NEAR (waved, std::min(90.0f, plain + 10.0f), 1e-3f);
 }
 
@@ -1048,7 +1077,7 @@ TEST (MotionLite, AnEventBringsItsOwnElevationSettings)
 {
 	auto motion = makeMotion();
 	motion.setElevation (mod (50.0f, std::nullopt));
-	motion.startEvent (Shape::orbit, false, 4.0, 1, defaultSpeed, mod (std::nullopt, 20.0f));
+	motion.startEvent (Shape::orbit, false, 4.0, 1, NoteValue::oneBar, mod (std::nullopt, 20.0f));
 	motion.advance (at (8.0), 4.0);   // 8 of its 16 beats on
 	EXPECT_NEAR (motion.advance (at (12.0), 0.0).pose.elevation, home.elevation + 20.0f, 0.5f)
 		<< "its own, not the stem's";

@@ -20,11 +20,11 @@ namespace shotrecorder
 	// The event a press would make: SHIFT: the beat now (snapped when quantize is on);
 	// otherwise the next bar's first beat, as the live press waits for it (a press
 	// exactly on a bar line waits for the next one). None without a grid (beatNow
-	// not finite). The length and the speed (the stem's tempo step) are kept as
-	// the one-shot would play them.
+	// not finite). The length and the speed (the stem's note value; unset: the
+	// shape's default) are kept as the one-shot would play them.
 	std::optional<stemevents::Event> eventForPress (int stem, motionlite::Shape, bool shift, double beatNow,
 													double lengthBars, bool reversed, std::uint64_t seed, bool quantize,
-													double speed = motionlite::defaultSpeed,
+													std::optional<a3t::NoteValue> speed = std::nullopt,
 													const motionlite::ElevationMod& elev = {});
 
 	// The event a press makes while the deck stands (3D REC in pause): placed at
@@ -33,6 +33,6 @@ namespace shotrecorder
 	// without a grid (beatPlayhead not finite).
 	std::optional<stemevents::Event> eventAtPlayhead (int stem, motionlite::Shape, double beatPlayhead, double lengthBars,
 													  bool reversed, std::uint64_t seed, bool quantize,
-													  double speed = motionlite::defaultSpeed,
+													  std::optional<a3t::NoteValue> speed = std::nullopt,
 													  const motionlite::ElevationMod& elev = {});
 }

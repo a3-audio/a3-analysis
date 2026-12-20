@@ -105,11 +105,11 @@ public:
     void chooseShape(a3t::Shape);
     void pressShotKey(stemevents::ShotKey);
     void chooseBars(double);
-    void chooseSpeed(double);
-    // The shot's height modulation: nullopt is the shape's own; depth and base stay within 0..90, the rate in the speed set.
+    void chooseSpeed(a3t::NoteValue);
+    // The shot's height modulation: nullopt is the shape's own; depth and base stay within 0..90, the rate is a note value.
     void chooseElevationBase(std::optional<double>);
     void chooseElevationDepth(std::optional<double>);
-    void chooseElevationRate(double);
+    void chooseElevationRate(std::optional<a3t::NoteValue>);   // unset: one wave across the shot
     void chooseElevationInvert(bool);
     void pressNewSeed();
     void enterAzimuth(const juce::String&);
@@ -148,7 +148,7 @@ public:
 
     // StemDeck's one-shot lengths (bars) and tempo steps, shortest first.
     static std::vector<double> lengthChoices();
-    static std::vector<double> speedChoices();
+    static std::vector<a3t::NoteValue> speedChoices();   // every note value, in order of length
 
     void paint(juce::Graphics&) override;
     void resized() override;

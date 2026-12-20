@@ -381,7 +381,7 @@ TEST_F (TrackEventsA3mkv, EmptyChangeRemovesTheSidecar)
 TEST_F (TrackEventsA3mkv, DamagedFilePlaysPlainAndIsNeverWritten)
 {
 	const auto file = track ({ shot (0, 8.0), setpos (1, 16.0, 5.0, 5.0) });
-	patchBytes (file, "\"version\": 1", "\"version\": x");
+	patchBytes (file, "\"version\": 2", "\"version\": x");
 	const auto before = bytesOf (file);
 	events.load (file);
 
@@ -400,7 +400,7 @@ TEST_F (TrackEventsA3mkv, DamagedFilePlaysPlainAndIsNeverWritten)
 TEST_F (TrackEventsA3mkv, NewerFileLikewise)
 {
 	const auto file = track ({ shot (0, 8.0) });
-	patchBytes (file, "\"version\": 1", "\"version\": 2");
+	patchBytes (file, "\"version\": 2", "\"version\": 3");
 	const auto before = bytesOf (file);
 	events.load (file);
 
@@ -559,7 +559,7 @@ TEST_F (TrackEventsA3mkv, ADamagedFileKeepsNoGrid)
 	data.analysis.grid = a3t::Grid {};
 	data.analysis.grid->bpm = 120.0;
 	const auto file = withData (data);
-	patchBytes (file, "\"version\": 1", "\"version\": x");
+	patchBytes (file, "\"version\": 2", "\"version\": x");
 	events.load (file);
 	EXPECT_FALSE (events.keepsGrid()) << "the analysis cache keeps its corrections, as for any set";
 	EXPECT_FALSE (events.correctGrid ({ 121.0, 0.0, 2, true }, 0.0));

@@ -67,7 +67,7 @@ TEST (A3mkvInfo, ANewerFileKeepsItsStatusAndNameFromTheFile)
 	a3t::A3tData data;
 	data.track.title = "Hidden";
 	const auto file = makeA3mkv (temp, "newer.a3mkv", data, 0.5);
-	patchBytes (file, "\"version\": 1", "\"version\": 2");
+	patchBytes (file, "\"version\": 2", "\"version\": 3");
 	const auto info = readA3mkvInfo (file);
 	EXPECT_EQ (info.status, a3t::Status::newer);
 	EXPECT_TRUE (info.fiveTrack);

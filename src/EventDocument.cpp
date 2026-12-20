@@ -34,7 +34,7 @@ bool inDeckSlot(const a3t::Event& e, int stem, double beat, int kind)
 
 bool legalShot(const stemevents::Shot& shot)
 {
-    return motionlite::validLength(shot.lengthBars) == shot.lengthBars && motionlite::validSpeed(shot.speed) == shot.speed;
+    return motionlite::validLength(shot.lengthBars) == shot.lengthBars;
 }
 
 // a3t::EventList's order (Events.cpp keeps its comparator private): beat, stem, position before
@@ -66,11 +66,9 @@ size_t pathPoints(const a3t::Event& e)
 
 std::string problemWithShot(const a3t::Event& e)
 {
-    // a3t's sets are motionlite's (validLength, validSpeed): what StemDeck's keys can reach.
+    // a3t's set is motionlite's (validLength): what StemDeck's keys can reach. Every note value is a legal speed.
     if (a3t::validBars(e.bars) != e.bars)
         return "a shot is 1/4, 1/2, 1, 2, 4 or 8 bars long";
-    if (a3t::validSpeed(e.speed) != e.speed)
-        return "a shot's tempo is x1/4, x1/2, x1, x2 or x4";
     return {};
 }
 
@@ -443,7 +441,7 @@ EventDocument::Edit EventDocument::setShot(int index, const stemevents::Shot& sh
     if (!current)
         return refused(validIndex(index) ? "not a shot" : noSuchEvent);
     if (!legalShot(shot))
-        return refused("a shot is 1/4 to 8 bars long and x1/4 to x4 fast");
+        return refused("a shot is 1/4 to 8 bars long");
     if (*current == shot)
         return refused("the event already has this shot");
     auto updated = list[(size_t)index];

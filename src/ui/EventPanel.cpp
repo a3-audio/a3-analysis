@@ -125,7 +125,13 @@ void fillChoices(juce::ComboBox& box, const std::vector<double>& values, const j
         box.addItem(prefix + fractionText(values[i]) + suffix, choiceIdBase + (int)i);
 }
 
-int choiceId(const std::vector<double>& values, double value)
+void fillNoteValues(juce::ComboBox& box, const std::vector<a3t::NoteValue>& values)
+{
+    for (size_t i = 0; i < values.size(); ++i)
+        box.addItem(a3t::noteValueText(values[i]), choiceIdBase + (int)i);
+}
+
+template <typename T> int choiceId(const std::vector<T>& values, T value)
 {
     for (size_t i = 0; i < values.size(); ++i)
         if (values[i] == value)
@@ -258,9 +264,10 @@ std::vector<double> EventPanel::lengthChoices()
     return stepsFrom(motionlite::validLength(0.0), motionlite::shorterLength, motionlite::longerLength);
 }
 
-std::vector<double> EventPanel::speedChoices()
+std::vector<a3t::NoteValue> EventPanel::speedChoices()
 {
-    return stepsFrom(motionlite::defaultSpeed, motionlite::slowerSpeed, motionlite::fasterSpeed);
+    const auto& all = a3t::allNoteValues();
+    return {all.begin(), all.end()};
 }
 
 std::vector<double> EventPanel::snapChoices()
@@ -332,7 +339,7 @@ EventPanel::EventPanel(const EditorStyle& editorStyle) : style(editorStyle), loo
     forwardButton.onClick = [this] { pressShotKey(stemevents::ShotKey::forward); };
     reverseButton.onClick = [this] { pressShotKey(stemevents::ShotKey::reverse); };
     fillChoices(barsBox, lengthChoices(), {}, " bar");
-    fillChoices(speedBox, speedChoices(), "x", {});
+    fillNoteValues(speedBox, speedChoices());
     barsBox.onChange = [this] { chooseBars(lengthChoices()[(size_t)(barsBox.getSelectedId() - choiceIdBase)]); };
     speedBox.onChange = [this] { chooseSpeed(speedChoices()[(size_t)(speedBox.getSelectedId() - choiceIdBase)]); };
     newSeedButton.onClick = [this] { pressNewSeed(); };
@@ -611,7 +618,7 @@ void EventPanel::giveTooltips()
     barsBox.setTooltip("The shot's length in bars");
     slowerButton.setTooltip("The next slower tempo");
     fasterButton.setTooltip("The next faster tempo");
-    speedBox.setTooltip("The shot's tempo against the beat");
+    speedBox.setTooltip("The shot's speed as a note value: an ORBIT laps, a CROSS or SCAT hops, once per value");
     forwardButton.setTooltip("The shot runs forward");
     reverseButton.setTooltip("The shot runs backwards: ORBIT turns the other way, CROSS hops in reverse");
     newSeedButton.setTooltip("A new random seed: another pattern of the same shape");
@@ -881,7 +888,7 @@ void EventPanel::chooseBars(double bars)
     edit([bars](a3t::Event& e) { e.bars = bars; });
 }
 
-void EventPanel::chooseSpeed(double speed)
+void EventPanel::chooseSpeed(a3t::NoteValue speed)
 {
     edit([speed](a3t::Event& e) { e.speed = speed; });
 }
@@ -896,10 +903,8 @@ void EventPanel::chooseElevationDepth(std::optional<double> depth)
     edit([depth](a3t::Event& e) { e.elevDepth = depth ? std::optional<double>(std::clamp(*depth, a3t::minElevationDegrees, a3t::maxElevationDegrees)) : std::nullopt; });
 }
 
-void EventPanel::chooseElevationRate(double rate)
+void EventPanel::chooseElevationRate(std::optional<a3t::NoteValue> rate)
 {
-    if (motionlite::validSpeed(rate) != rate)
-        return;
     edit([rate](a3t::Event& e) { e.elevRate = rate; });
 }
 

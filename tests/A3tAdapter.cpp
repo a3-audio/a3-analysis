@@ -61,7 +61,7 @@ TEST (A3tAdapter, ShotsMapEveryField)
 	e.shape = a3t::Shape::scat;
 	e.bars = 2.0;
 	e.reversed = true;
-	e.speed = 0.5;
+	e.speed = a3t::NoteValue::eighthDotted;
 	e.seed = 18446744073709551615ull;
 	e.active = false;
 	e.origin = a3t::Origin::prepared;
@@ -73,7 +73,7 @@ TEST (A3tAdapter, ShotsMapEveryField)
 	EXPECT_EQ (shots[0].shape, motionlite::Shape::scat);
 	EXPECT_DOUBLE_EQ (shots[0].lengthBars, 2.0);
 	EXPECT_TRUE (shots[0].reversed);
-	EXPECT_DOUBLE_EQ (shots[0].speed, 0.5);
+	EXPECT_EQ (shots[0].speed, a3t::NoteValue::eighthDotted);
 	EXPECT_EQ (shots[0].seed, 18446744073709551615ull);
 	EXPECT_FALSE (shots[0].active);
 	EXPECT_EQ (shots[0].origin, stemevents::Origin::prepared);
@@ -85,24 +85,25 @@ TEST (A3tAdapter, HeightModulationMapsBothWays)
 	e.shape = a3t::Shape::rise;
 	e.elevBase = 25.0;
 	e.elevDepth = 40.0;
-	e.elevRate = 2.0;
+	e.elevRate = a3t::NoteValue::twoBars;
 	e.elevInvert = true;
 	const auto shots = shotsFrom ({ e });
 	ASSERT_EQ (shots.size(), 1u);
 	EXPECT_EQ (shots[0].elev.base, 25.0f);
 	EXPECT_EQ (shots[0].elev.depth, 40.0f);
-	EXPECT_DOUBLE_EQ (shots[0].elev.rate, 2.0);
+	EXPECT_EQ (shots[0].elev.rate, a3t::NoteValue::twoBars);
 	EXPECT_TRUE (shots[0].elev.invert);
 	const auto back = toA3tShot (shots[0]);
 	EXPECT_EQ (back.elevBase, std::optional<double> (25.0));
 	EXPECT_EQ (back.elevDepth, std::optional<double> (40.0));
-	EXPECT_DOUBLE_EQ (back.elevRate, 2.0);
+	EXPECT_EQ (back.elevRate, a3t::NoteValue::twoBars);
 	EXPECT_TRUE (back.elevInvert);
 
 	const auto plain = shotsFrom ({ shot (1, 4.0) });
 	EXPECT_FALSE (plain[0].elev.base.has_value());
 	EXPECT_FALSE (plain[0].elev.depth.has_value());
 	EXPECT_FALSE (toA3tShot (plain[0]).elevBase.has_value()) << "unset stays unset";
+	EXPECT_FALSE (toA3tShot (plain[0]).elevRate.has_value()) << "an unset rate too";
 }
 
 TEST (A3tAdapter, AllFourShapesMapByName)
@@ -126,20 +127,16 @@ TEST (A3tAdapter, ShotsSkipOtherTypesBadStemsAndNonFiniteBeats)
 	EXPECT_DOUBLE_EQ (shots[0].beat, 4.0);
 }
 
-TEST (A3tAdapter, InvalidBarsAndSpeedFallBack)
+TEST (A3tAdapter, InvalidBarsFallBack)
 {
 	auto a = shot (0, 1.0);
 	a.bars = -3.0;
-	a.speed = 3.0;
 	auto b = shot (1, 1.0);
 	b.bars = notANumber;
-	b.speed = notANumber;
 	const auto shots = shotsFrom ({ a, b });
 	ASSERT_EQ (shots.size(), 2u);
 	EXPECT_DOUBLE_EQ (shots[0].lengthBars, 4.0);
-	EXPECT_DOUBLE_EQ (shots[0].speed, 1.0);
 	EXPECT_DOUBLE_EQ (shots[1].lengthBars, 4.0);
-	EXPECT_DOUBLE_EQ (shots[1].speed, 1.0);
 }
 
 TEST (A3tAdapter, ShotsAreSortedByBeatThenStem)
@@ -238,7 +235,7 @@ TEST (A3tAdapter, ToA3tWritesShotsBack)
 	e.shape = motionlite::Shape::rise;
 	e.lengthBars = 8.0;
 	e.reversed = true;
-	e.speed = 2.0;
+	e.speed = a3t::NoteValue::thirtySecond;
 	e.seed = 77;
 	e.active = false;
 	e.origin = stemevents::Origin::prepared;
@@ -251,7 +248,7 @@ TEST (A3tAdapter, ToA3tWritesShotsBack)
 	EXPECT_EQ (out[0].shape, a3t::Shape::rise);
 	EXPECT_DOUBLE_EQ (out[0].bars, 8.0);
 	EXPECT_TRUE (out[0].reversed);
-	EXPECT_DOUBLE_EQ (out[0].speed, 2.0);
+	EXPECT_EQ (out[0].speed, a3t::NoteValue::thirtySecond);
 	EXPECT_EQ (out[0].seed, 77u);
 	EXPECT_FALSE (out[0].active);
 	EXPECT_EQ (out[0].origin, a3t::Origin::prepared);

@@ -165,24 +165,24 @@ TEST (StemEvents, ShotOfReadsTheEventsSettings)
 	Event e = shot (1, 4.0, 0.5);
 	e.shape = motionlite::Shape::scat;
 	e.reversed = true;
-	e.speed = 2.0;
+	e.speed = a3t::NoteValue::eighth;
 	const auto s = shotOf (e);
 	EXPECT_EQ (s.shape, motionlite::Shape::scat);
 	EXPECT_EQ (s.lengthBars, 0.5);
 	EXPECT_TRUE (s.reversed);
-	EXPECT_EQ (s.speed, 2.0);
+	EXPECT_EQ (s.speed, a3t::NoteValue::eighth);
 }
 
 TEST (StemEvents, KeysStepTheShotWithinItsSets)
 {
-	const Shot plain;   // ORBIT, 4 bars, forward, x1
+	const Shot plain;   // ORBIT, 4 bars, forward, a lap a bar
 	EXPECT_EQ (afterKey (plain, ShotKey::shorter).lengthBars, 2.0);
 	EXPECT_EQ (afterKey (plain, ShotKey::longer).lengthBars, 8.0);
 	EXPECT_EQ (afterKey (afterKey (plain, ShotKey::longer), ShotKey::longer).lengthBars, 8.0);
 	EXPECT_TRUE (afterKey (plain, ShotKey::reverse).reversed);
 	EXPECT_FALSE (afterKey (afterKey (plain, ShotKey::reverse), ShotKey::forward).reversed);
-	EXPECT_EQ (afterKey (plain, ShotKey::faster).speed, 2.0);
-	EXPECT_EQ (afterKey (plain, ShotKey::slower).speed, 0.5);
+	EXPECT_EQ (afterKey (plain, ShotKey::faster).speed, a3t::NoteValue::half);
+	EXPECT_EQ (afterKey (plain, ShotKey::slower).speed, a3t::NoteValue::twoBars);
 	Shot quarter;
 	quarter.lengthBars = 0.25;
 	EXPECT_EQ (afterKey (quarter, ShotKey::shorter).lengthBars, 0.25);
@@ -200,13 +200,13 @@ TEST (StemEvents, SetShotChangesTheEventAndMakesItAHandOne)
 	s.shape = motionlite::Shape::rise;
 	s.lengthBars = 0.25;
 	s.reversed = true;
-	s.speed = 0.25;
+	s.speed = a3t::NoteValue::sixteenth;
 	ASSERT_TRUE (list.setShot (0, s));
 	const auto& changed = list.events()[0];
 	EXPECT_EQ (changed.shape, motionlite::Shape::rise);
 	EXPECT_EQ (changed.lengthBars, 0.25);
 	EXPECT_TRUE (changed.reversed);
-	EXPECT_EQ (changed.speed, 0.25);
+	EXPECT_EQ (changed.speed, a3t::NoteValue::sixteenth);
 	EXPECT_EQ (changed.origin, Origin::hand);
 	EXPECT_EQ (changed.seed, 77u);   // the rest stays: slot, seed, active
 	EXPECT_EQ (changed.beat, 4.0);
@@ -223,9 +223,6 @@ TEST (StemEvents, SetShotRefusesWhatTheSettingsCannotShow)
 	s.lengthBars = 3.0;
 	EXPECT_FALSE (list.setShot (0, s));   // no such length
 	s.lengthBars = 4.0;
-	s.speed = 3.0;
-	EXPECT_FALSE (list.setShot (0, s));   // no such tempo step
-	s.speed = 1.0;
 	EXPECT_FALSE (list.setShot (0, s));   // nothing changes: the prepared event stays prepared
 	EXPECT_FALSE (list.setShot (1, s));
 	EXPECT_EQ (list.events()[0].origin, Origin::prepared);
@@ -261,14 +258,12 @@ TEST (StemEvents, TheHeightModulationIsPartOfAShotsSettings)
 	EXPECT_FALSE (shot.elev.base.has_value());
 	shot.elev.base = 30.0f;
 	shot.elev.depth = 25.0f;
-	shot.elev.rate = 0.5;
+	shot.elev.rate = a3t::NoteValue::halfTriplet;
 	shot.elev.invert = true;
 	EXPECT_FALSE (shot == stemevents::shotOf (list.events()[0])) << "a change in the modulation is a change";
 	EXPECT_TRUE (list.setShot (0, shot));
 	EXPECT_EQ (list.events()[0].elev.base, 30.0f);
-	EXPECT_DOUBLE_EQ (list.events()[0].elev.rate, 0.5);
+	EXPECT_EQ (list.events()[0].elev.rate, a3t::NoteValue::halfTriplet);
 	EXPECT_TRUE (list.events()[0].elev.invert);
 	EXPECT_FALSE (list.setShot (0, shot)) << "no change, no edit";
-	shot.elev.rate = 3.0;
-	EXPECT_FALSE (list.setShot (0, shot)) << "a rate outside the speed set is refused";
 }

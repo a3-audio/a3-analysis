@@ -5,6 +5,8 @@
 #include "PadState.h"
 #include "SpatialLaw.h"
 
+#include "a3t/NoteValue.h"
+
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -44,24 +46,24 @@ namespace motionlite
 	// A RISE with its depth set to 0 does not climb, so it does not narrow either.
 	constexpr float riseWidthFraction = 0.2f, riseMinWidth = 10.0f;
 
-	// The tempo of a shot against the beat, a stem's step: x1/4, x1/2, x1, x2, x4.
-	// x1 is the shot as it always played. Anything else reads as x1.
-	constexpr double defaultSpeed = 1.0;
-	double validSpeed (double speed);
-	double fasterSpeed (double speed);   // doubled, clamped at x4
-	double slowerSpeed (double speed);   // halved, clamped at x1/4
+	// The speed of a shot is a note value (a3t/NoteValue.h, 2026-12-20): an ORBIT laps, a CROSS or SCAT hops, once per
+	// note value, whatever the shot's length -- as a DAW's synced LFO. Where none is named: a lap a bar, a hop a beat.
+	constexpr a3t::NoteValue defaultSpeed (Shape shape)
+	{
+		return shape == Shape::orbit ? a3t::defaultLapRate : a3t::defaultHopRate;
+	}
 
 	// Height modulation of a shot (2026-12-15), what a stem's elevation does while it runs: a wave from the `base` height
-	// up by `depth` degrees and back, `rate` cycles across the shot (the speed set), upside down with `invert`; the
-	// result stays between 0 and 90 degrees. Unset base: the home height; unset depth: the shape's own (RISE: up to its
-	// top, the others none). Nothing set (the default) is the shape as it always played.
+	// up by `depth` degrees and back, one per `rate` note value (unset: one across the shot, as RISE always rose once),
+	// upside down with `invert`; the result stays between 0 and 90 degrees. Unset base: the home height; unset depth:
+	// the shape's own (RISE: up to its top, the others none). Nothing set (the default) is the shape as it always played.
 	struct ElevationMod
 	{
 		std::optional<float> base, depth;
-		double rate = defaultSpeed;
+		std::optional<a3t::NoteValue> rate;
 		bool invert = false;
 
-		bool active() const { return base || depth || invert || rate != defaultSpeed; }
+		bool active() const { return base || depth || invert || rate; }
 		bool operator== (const ElevationMod& other) const
 		{
 			return base == other.base && depth == other.depth && rate == other.rate && invert == other.invert;
@@ -71,13 +73,13 @@ namespace motionlite
 
 	// t and lengthBeats in beats; after the length the pose is home. reversed turns ORBIT
 	// the other way round and runs CROSS's jumps backwards; RISE and SCAT ignore it.
-	// speed (validSpeed) is the tempo: ORBIT turns speed laps in its length, CROSS and
-	// SCAT hop speed times a beat (x1/2: each hit held two beats); the last beat still
-	// goes home. RISE ignores it. `elev` modulates the height: RISE's own rise is its wave (rate cycles of it across the
-	// shot); on the others the wave rides on their elevation (SCAT keeps its random height and adds it; a base alone holds
-	// the stem at that height). Allocation-free; the same seed, t and speed give the same pose.
+	// speed is the note value: ORBIT turns a lap in it, CROSS and SCAT hop once in it (1/2: each hit held two beats);
+	// unset is defaultSpeed (shape). The last beat still goes home. RISE ignores it. `elev` modulates the height: RISE's
+	// own rise is its wave; on the others the wave rides on their elevation (SCAT keeps its random height and adds it; a
+	// base alone holds the stem at that height). Allocation-free; the same seed, t and speed give the same pose.
 	spatial::Pose shapePose (Shape, const spatial::Pose& home, double t, double lengthBeats, std::uint64_t seed,
-							 bool reversed = false, double speed = defaultSpeed, const ElevationMod& elev = {});
+							 bool reversed = false, std::optional<a3t::NoteValue> speed = std::nullopt,
+							 const ElevationMod& elev = {});
 
 	// Rises and falls by one per beat at both ends, capped at 1; a shot shorter
 	// than two beats ramps over half its length each way.
@@ -99,13 +101,14 @@ namespace motionlite
 		// The stem's direction; a press uses it.
 		void setReversed (bool newReversed) { reversedValue = newReversed; }
 		bool reversed() const { return reversedValue; }
-		// The stem's tempo step (validSpeed); a press uses it.
-		void setSpeed (double newSpeed);
-		double speed() const { return speedValue; }
+		// The stem's note value; a press uses it, whatever the shape.
+		void setSpeed (a3t::NoteValue newSpeed) { speedValue = newSpeed; }
+		a3t::NoteValue speed() const { return speedValue; }
 		// Starts now with its own length, direction and tempo. Never toggles: it replaces the
 		// running shot (also of the same shape, also a returning one) and a pending press.
-		void startEvent (Shape, bool reversed, double lengthBars, std::uint64_t seed, double speed = defaultSpeed,
-						 const ElevationMod& elev = {});
+		// Unset speed: defaultSpeed (shape).
+		void startEvent (Shape, bool reversed, double lengthBars, std::uint64_t seed,
+						 std::optional<a3t::NoteValue> speed = std::nullopt, const ElevationMod& elev = {});
 		// The stem's height settings; a press uses them (an event brings its own).
 		void setElevation (const ElevationMod& newElev) { elevValue = newElev; }
 		const ElevationMod& elevation() const { return elevValue; }
@@ -124,7 +127,7 @@ namespace motionlite
 			std::uint64_t seed = 0;
 			double lengthBeats = 16.0;
 			bool reversed = false;
-			double speed = defaultSpeed;
+			a3t::NoteValue speed = a3t::defaultLapRate;
 			ElevationMod elev;
 			double t = 0.0;
 			bool returning = false;
@@ -141,7 +144,7 @@ namespace motionlite
 		spatial::Pose home;
 		double lengthBarsValue = 4.0;
 		bool reversedValue = false;
-		double speedValue = defaultSpeed;
+		a3t::NoteValue speedValue = a3t::defaultLapRate;
 		ElevationMod elevValue;
 		std::optional<Shot> running;
 		std::optional<Shot> pending;

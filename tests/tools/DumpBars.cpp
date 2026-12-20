@@ -61,10 +61,11 @@ namespace
 		{
 			std::printf ("  stem %d beat %7.2f  %-5s %g bars%s", shot.stem, shot.beat, shapeName (shot.shape), shot.bars,
 						 shot.reversed ? " reversed" : "");
-			if (shot.speed != 1.0)
-				std::printf ("  x%g", shot.speed);   // rules v4's rolls
+			if (shot.speed)
+				std::printf ("  %s", a3t::noteValueText (*shot.speed));   // rules v4's rolls
 			if (shot.height.depth)
-				std::printf ("  height +%g x%g", (double) *shot.height.depth, shot.height.rate);
+				std::printf ("  height +%g %s", (double) *shot.height.depth,
+							 shot.height.rate ? a3t::noteValueText (*shot.height.rate) : "once");
 			std::printf ("\n");
 		}
 	}

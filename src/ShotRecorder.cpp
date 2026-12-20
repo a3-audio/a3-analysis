@@ -28,7 +28,7 @@ namespace shotrecorder
 		}
 
 		stemevents::Event handEvent (int stem, motionlite::Shape shape, double beat, double lengthBars, bool reversed,
-									 std::uint64_t seed, double speed, const motionlite::ElevationMod& elev)
+									 std::uint64_t seed, std::optional<a3t::NoteValue> speed, const motionlite::ElevationMod& elev)
 		{
 			stemevents::Event e;
 			e.stem = stem;
@@ -36,7 +36,7 @@ namespace shotrecorder
 			e.shape = shape;
 			e.lengthBars = motionlite::validLength (lengthBars);
 			e.reversed = reversed;
-			e.speed = motionlite::validSpeed (speed);
+			e.speed = speed.value_or (motionlite::defaultSpeed (shape));
 			e.elev = elev;
 			e.seed = seed;
 			e.active = true;
@@ -47,7 +47,7 @@ namespace shotrecorder
 
 	std::optional<stemevents::Event> eventForPress (int stem, motionlite::Shape shape, bool shift, double beatNow,
 													double lengthBars, bool reversed, std::uint64_t seed, bool quantize,
-													double speed, const motionlite::ElevationMod& elev)
+													std::optional<a3t::NoteValue> speed, const motionlite::ElevationMod& elev)
 	{
 		if (! std::isfinite (beatNow))
 			return std::nullopt;
@@ -56,7 +56,7 @@ namespace shotrecorder
 
 	std::optional<stemevents::Event> eventAtPlayhead (int stem, motionlite::Shape shape, double beatPlayhead,
 													  double lengthBars, bool reversed, std::uint64_t seed, bool quantize,
-													  double speed, const motionlite::ElevationMod& elev)
+													  std::optional<a3t::NoteValue> speed, const motionlite::ElevationMod& elev)
 	{
 		if (! std::isfinite (beatPlayhead))
 			return std::nullopt;

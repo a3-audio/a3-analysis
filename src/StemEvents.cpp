@@ -88,8 +88,7 @@ namespace stemevents
 	{
 		if (! validIndex (index))
 			return false;
-		const auto legal = motionlite::validLength (shot.lengthBars) == shot.lengthBars
-			&& motionlite::validSpeed (shot.speed) == shot.speed && motionlite::validSpeed (shot.elev.rate) == shot.elev.rate;
+		const auto legal = motionlite::validLength (shot.lengthBars) == shot.lengthBars;
 		if (! legal || shotOf (list[index]) == shot)
 			return false;
 		auto& e = list[index];
@@ -137,8 +136,8 @@ namespace stemevents
 			case ShotKey::longer:  shot.lengthBars = motionlite::longerLength (shot.lengthBars); break;
 			case ShotKey::reverse: shot.reversed = true; break;
 			case ShotKey::forward: shot.reversed = false; break;
-			case ShotKey::faster:  shot.speed = motionlite::fasterSpeed (shot.speed); break;
-			case ShotKey::slower:  shot.speed = motionlite::slowerSpeed (shot.speed); break;
+			case ShotKey::faster:  shot.speed = a3t::fasterNoteValue (shot.speed); break;
+			case ShotKey::slower:  shot.speed = a3t::slowerNoteValue (shot.speed); break;
 		}
 		return shot;
 	}

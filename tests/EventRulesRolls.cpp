@@ -96,7 +96,9 @@ namespace
 		return result;
 	}
 
-	Shot stage (double beat, Shape shape, double bars, double speed, Height height = {})
+	using N = a3t::NoteValue;
+
+	Shot stage (double beat, Shape shape, double bars, N speed, Height height = {})
 	{
 		Shot s { topsStem, beat, shape, bars, false };
 		s.speed = speed;
@@ -104,7 +106,8 @@ namespace
 		return s;
 	}
 
-	Height wave (float depth, double rate)
+	// A height wave of `depth`; unset rate: one across the shot.
+	Height wave (float depth, std::optional<N> rate = std::nullopt)
 	{
 		Height h;
 		h.depth = depth;
@@ -259,10 +262,10 @@ TEST (RollShots, EachStageMovesTheTopsAtItsOwnSpeedAndTheHeightRisesWithIt)
 	roll.landingBeat = 192;
 	roll.stages = { { 164, 172, 0 }, { 172, 180, 1 }, { 180, 188, 2 }, { 188, 192, 3 } };
 	const std::vector<Shot> expected {
-		stage (164, Shape::ping, 2, 1.0),                    // 1/4: a CROSS, a place on every hit
-		stage (172, Shape::scat, 2, 2.0, wave (15, 1.0)),    // 1/8
-		stage (180, Shape::scat, 2, 4.0, wave (30, 2.0)),    // 1/16
-		stage (188, Shape::scat, 1, 4.0, wave (45, 4.0)),    // 1/32: no x8, the height moves faster instead
+		stage (164, Shape::ping, 2, N::quarter),                    // 1/4: a CROSS, a place on every hit
+		stage (172, Shape::scat, 2, N::eighth, wave (15)),    // 1/8
+		stage (180, Shape::scat, 2, N::sixteenth, wave (30, N::oneBar)),    // 1/16
+		stage (188, Shape::scat, 1, N::sixteenth, wave (45, N::quarter)),    // 1/32: no x8, the height moves faster instead
 	};
 	EXPECT_EQ (expected, rollShots (roll));
 }
@@ -272,14 +275,14 @@ TEST (RollShots, AStageLongerThanAnEventSplitsIntoEventLengths)
 	Roll roll;
 	roll.stages = { { 96, 104, 0 }, { 104, 112, 2 }, { 112, 118, 3 } };
 	const std::vector<Shot> expected {
-		stage (96, Shape::ping, 2, 1.0),
-		stage (104, Shape::scat, 2, 4.0, wave (30, 2.0)),
-		stage (112, Shape::scat, 1, 4.0, wave (45, 4.0)),
-		stage (116, Shape::scat, 0.5, 4.0, wave (45, 4.0)),   // 1.5 bars: 1 + 1/2
+		stage (96, Shape::ping, 2, N::quarter),
+		stage (104, Shape::scat, 2, N::sixteenth, wave (30, N::oneBar)),
+		stage (112, Shape::scat, 1, N::sixteenth, wave (45, N::quarter)),
+		stage (116, Shape::scat, 0.5, N::sixteenth, wave (45, N::eighth)),   // 1.5 bars: 1 + 1/2
 	};
 	EXPECT_EQ (expected, rollShots (roll));
 	roll.stages = { { 0, 12, 1 } };   // 3 bars: 2 + 1
-	EXPECT_EQ ((std::vector<Shot> { stage (0, Shape::scat, 2, 2.0, wave (15, 1.0)), stage (8, Shape::scat, 1, 2.0, wave (15, 1.0)) }),
+	EXPECT_EQ ((std::vector<Shot> { stage (0, Shape::scat, 2, N::eighth, wave (15)), stage (8, Shape::scat, 1, N::eighth, wave (15)) }),
 			   rollShots (roll));
 }
 
@@ -287,9 +290,9 @@ TEST (RollShots, AStageUnderHalfABarJoinsTheNext)
 {
 	Roll roll;
 	roll.stages = { { 0, 1, 0 }, { 1, 8, 1 } };
-	EXPECT_EQ ((std::vector<Shot> { stage (0, Shape::scat, 2, 2.0, wave (15, 1.0)) }), rollShots (roll));
+	EXPECT_EQ ((std::vector<Shot> { stage (0, Shape::scat, 2, N::eighth, wave (15)) }), rollShots (roll));
 	roll.stages = { { 0, 8, 1 }, { 8, 9, 2 } };   // the last one joins the one before it, the leftover beat is home
-	EXPECT_EQ ((std::vector<Shot> { stage (0, Shape::scat, 2, 2.0, wave (15, 1.0)) }), rollShots (roll));
+	EXPECT_EQ ((std::vector<Shot> { stage (0, Shape::scat, 2, N::eighth, wave (15)) }), rollShots (roll));
 }
 
 // --- rules v4 with the roll finder ------------------------------------------------------------------
@@ -299,10 +302,10 @@ TEST (TheRulesV4Rolls, TheClassicBuildGetsItsStagesAndEndsOnTheDrop)
 	const auto bars = barsOf (breakIntoADrop (classicRoll()));
 	const auto shots = rulesV4 (barsInTrack * 4.0, bars, bpm);
 	const std::vector<Shot> expected {
-		stage (164, Shape::ping, 2, 1.0),
-		stage (172, Shape::scat, 2, 2.0, wave (15, 1.0)),
-		stage (180, Shape::scat, 2, 4.0, wave (30, 2.0)),
-		stage (188, Shape::scat, 1, 4.0, wave (45, 4.0)),
+		stage (164, Shape::ping, 2, N::quarter),
+		stage (172, Shape::scat, 2, N::eighth, wave (15)),
+		stage (180, Shape::scat, 2, N::sixteenth, wave (30, N::oneBar)),
+		stage (188, Shape::scat, 1, N::sixteenth, wave (45, N::quarter)),
 	};
 	EXPECT_EQ (expected, rollShotsIn (shots, 41 * 4, 48 * 4 + 4)) << "nothing new on the drop's one";
 }
@@ -334,7 +337,7 @@ TEST (TheRulesV4Rolls, V3WritesNoSpeedAndNoHeight)
 	const auto bars = barsOf (breakIntoADrop (classicRoll()));
 	for (const auto& s : rulesV3 (barsInTrack * 4.0, bars, bpm))
 	{
-		EXPECT_EQ (1.0, s.speed);
+		EXPECT_FALSE (s.speed.has_value());
 		EXPECT_EQ (Height {}, s.height);
 	}
 }

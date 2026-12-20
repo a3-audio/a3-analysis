@@ -441,7 +441,9 @@ TEST_F (DeckMotionPositions, PositionsAreIndependentPerStem)
 // orbits the setpos home. (That the setpos comes first is not observable here.)
 TEST_F (DeckMotionPositions, SetposAndAShotOnTheSameBeatBothApply)
 {
-	motion.setEvents ({ event (2, 8.0, Shape::orbit) });
+	auto shot = event (2, 8.0, Shape::orbit);
+	shot.speed = a3t::NoteValue::fourBars; // a lap in four bars: 22.5 degrees a beat
+	motion.setEvents ({ shot });
 	motion.setPositions (*positionsOf ({ setpos (2, 8.0, -90.0f, 20.0f) }));
 	advance (at (7.9));
 	advance (at (8.1), oneBeatAt120);
@@ -453,7 +455,9 @@ TEST_F (DeckMotionPositions, SetposAndAShotOnTheSameBeatBothApply)
 // The orbit's centre moves with a setpos mid-shot, as it does when the settings change.
 TEST_F (DeckMotionPositions, RunningShotFollowsTheNewHome)
 {
-	motion.setEvents ({ event (0, 1.0, Shape::orbit) });
+	auto shot = event (0, 1.0, Shape::orbit);
+	shot.speed = a3t::NoteValue::fourBars; // a lap in four bars: 22.5 degrees a beat
+	motion.setEvents ({ shot });
 	motion.setPositions (*positionsOf ({ setpos (0, 1.5, 90.0f, 0.0f) }));
 	advance (at (0.9));
 	advance (at (1.1), oneBeatAt120);

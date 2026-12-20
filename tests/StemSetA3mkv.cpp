@@ -108,7 +108,7 @@ TEST_F (ScanA3mkv, ScanSkipsATruncatedFile)
 TEST_F (ScanA3mkv, ScanListsADamagedA3mkv)
 {
 	const auto file = makeA3mkv (temp, "damaged.a3mkv", titled ("Hidden"), 0.5);
-	patchBytes (file, "\"version\": 1", "\"version\": x");
+	patchBytes (file, "\"version\": 2", "\"version\": x");
 	const auto sets = scan();
 	ASSERT_EQ (sets.size(), 1u);
 	EXPECT_TRUE (sets[0].a3mkv);
@@ -118,7 +118,7 @@ TEST_F (ScanA3mkv, ScanListsADamagedA3mkv)
 TEST_F (ScanA3mkv, ScanListsANewerA3mkv)
 {
 	const auto file = makeA3mkv (temp, "newer.a3mkv", titled ("Hidden"), 0.5);
-	patchBytes (file, "\"version\": 1", "\"version\": 2");
+	patchBytes (file, "\"version\": 2", "\"version\": 3");
 	const auto sets = scan();
 	ASSERT_EQ (sets.size(), 1u);
 	EXPECT_TRUE (sets[0].a3mkv);
