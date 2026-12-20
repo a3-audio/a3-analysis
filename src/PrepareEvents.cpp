@@ -10,6 +10,7 @@
 #include "EventRules/BarsFromWindows.h"
 #include "EventRules/BarsOnsets.h"
 #include "EventRules/Numeric.h"
+#include "EventRules/StemRoles.h"
 #include "SectionAnalysis.h"
 #include "Sha256.h"
 #include "StemEventsFile.h"
@@ -117,6 +118,7 @@ namespace prepareevents
 			announce (progress, Stage::rules);
 			result.shots = eventrules::prepareShots (seedName, grid.bpm, lengthBeats, options.rules, bars ? &*bars : nullptr,
 													 kept, digest::sha256);
+			result.bars = bars;
 			return true;
 		}
 
@@ -191,6 +193,8 @@ namespace prepareevents
 		const auto lengthBeats = lengthInBeats (result, set, grid, formats);
 		if (! lengthBeats || ! compose (result, set, *grid, *lengthBeats, seedName, kept, options, formats, progress))
 			return result;
+		// What every shot A3 Tunes lays is held to: none where its stem is silent, and the tops neither orbit nor rise.
+		result.shots = eventrules::keepToTheStems (std::move (result.shots), result.bars ? &*result.bars : nullptr);
 		result.prepared = (int) result.shots.size();
 		settle (result, Verdict::ready, set.name + ": " + juce::String (result.prepared) + " prepared");
 		return result;

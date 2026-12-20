@@ -8,7 +8,9 @@
 #include <set>
 
 #include "A3mkvFixture.h"
+#include "EventRules/Constants.h"
 #include "EventRules/Numeric.h"
+#include "EventRules/StemRoles.h"
 #include "PrepareEventsFixture.h"
 #include "Sha256.h"
 
@@ -356,6 +358,7 @@ TEST (PrepareSet, TheShotsAreTheRulesOnTheGridAndLengthGiven)
 		const auto bars = eventrules::barsFromWindows (windows, oddBpm, oddFirstBeat, (int) eventrules::floorDiv (lengthBeats, 4.0));
 		const auto expected = eventrules::prepareShots ("Song - 1 - drums", oddBpm, lengthBeats, rules, &bars, {}, digest::sha256);
 		EXPECT_EQ (expected, result.shots) << "rules " << (int) rules;
+		EXPECT_EQ (rules != eventrules::RuleSet::v1, result.bars.has_value()) << "the bars the rules read, for what comes after them";
 		EXPECT_FALSE (expected.empty());
 		byRules[(int) rules] = result.shots;
 
@@ -547,6 +550,38 @@ TEST (PrepareSet, TheLengthComesFromTheAudio)
 	const auto lengthBeats = (123.4 - firstBeat) * bpm / 60.0;
 	EXPECT_EQ (eventrules::prepareShots ("Song - 1 - drums", bpm, lengthBeats, eventrules::RuleSet::v1, nullptr, {}, digest::sha256),
 			   stale.shots);
+}
+
+// A³ Tunes' shots (prepareShots, not the events file's prepareSet, which stays the Python's) are held to the stems'
+// roles: the rule set's, with nothing where its stem is silent and the tops never orbiting or rising.
+TEST (PrepareSet, TunesShotsAreTheRulesHeldToTheStemsRoles)
+{
+	constexpr double length = 151.3;
+	const auto content = [] (int stem, int beat) { return ((beat / 4) * 7 + stem * 3) % 11 < 7 ? -12 - stem : -90; };
+	for (const auto rules : { eventrules::RuleSet::v1, eventrules::RuleSet::v2, eventrules::RuleSet::v3, eventrules::RuleSet::v4 })
+	{
+		Library lib;
+		lib.rules = rules;
+		auto& set = lib.makeSet ("Song", true, "Artist/Album", length);
+		ASSERT_TRUE (stemlevels::write (stemlevels::fileFor (set), stemlevels::keyFor (set), windowsOf (length, 120.0, 0.5, content)));
+		lib.grids["Song"] = BeatGrid { 120.0, 0.5 };
+		prepareevents::Options options;
+		options.rules = rules;
+		const auto result = prepareevents::prepareShots (set, lib.grids["Song"], "Song - 1 - drums", {}, options, lib.formats);
+		ASSERT_EQ (Verdict::ready, result.verdict);
+		ASSERT_FALSE (result.shots.empty()) << (int) rules;
+		const auto lengthBeats = (length - 0.5) * 2.0;
+		const auto ruleSets = eventrules::prepareShots ("Song - 1 - drums", 120.0, lengthBeats, rules, result.bars ? &*result.bars : nullptr, {},
+														 digest::sha256);
+		EXPECT_EQ (eventrules::keepToTheStems (ruleSets, result.bars ? &*result.bars : nullptr), result.shots);
+		for (const auto& s : result.shots)
+			if (s.stem == eventrules::topsStem)
+				EXPECT_TRUE (s.shape == eventrules::Shape::ping || s.shape == eventrules::Shape::scat) << "rules " << (int) rules << " beat " << s.beat;
+		if (! result.bars)
+			continue;
+		for (const auto& s : result.shots)
+			EXPECT_FALSE (eventrules::silentOn (*result.bars, s.stem, s.beat)) << "rules " << (int) rules << " stem " << s.stem << " beat " << s.beat;
+	}
 }
 
 // --- conversions ---------------------------------------------------------------------------------------

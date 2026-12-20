@@ -88,6 +88,7 @@ namespace prepareevents
 		std::vector<eventrules::Shot> shots;        // the prepared shots, seeded, in time order
 		std::vector<eventrules::Passage> passages;  // what the rules saw (v2, v3): for an explanation
 		std::vector<eventrules::Gap> gaps;          // v3
+		std::optional<eventrules::Bars> bars;       // the bars the rules read (v2 on): what rules laid over them judge by
 		bool levelsDecoded = false;                 // measured now, not read from the cache file
 	};
 
@@ -103,7 +104,8 @@ namespace prepareevents
 	std::optional<BeatGrid> gridFor (const StemSet&, const AnalysisCache&, LibraryGrids&);
 
 	// The prepared shots of a set without its events file (A³ Tunes): kept slots given by the caller,
-	// seeds named `seedName`. Verdicts: ready, skippedNoStems, skippedNoGrid, skippedNoLength,
+	// seeds named `seedName`, held to the stems' roles (eventrules::keepToTheStems: none where its stem is silent,
+	// the tops neither orbit nor rise). Verdicts: ready, skippedNoStems, skippedNoGrid, skippedNoLength,
 	// skippedNoAnalysis, aborted.
 	PrepareResult prepareShots (const StemSet&, const std::optional<BeatGrid>&, const std::string& seedName,
 								const std::vector<eventrules::KeptSlot>& kept, const Options&, juce::AudioFormatManager&,

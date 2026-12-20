@@ -117,6 +117,7 @@ add_library(a3-analysis STATIC
     src/EventRules/Prepare.cpp
     src/EventRules/Rolls.cpp
     src/EventRules/Rules.cpp
+    src/EventRules/StemRoles.cpp
     src/EventSaveTarget.cpp
     src/EventScheduler.cpp
     src/FileLock.cpp

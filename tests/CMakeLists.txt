@@ -31,6 +31,7 @@ add_executable(a3-analysis-tests
     EventRulesRolls.cpp
     EventRulesRules.cpp
     EventRulesRulesGolden.cpp
+    EventRulesStemRoles.cpp
     EventSaveTarget.cpp
     EventScheduler.cpp
     GridEdit.cpp
@@ -145,4 +146,5 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/Heights.h ${PROJECT_SOURCE_DIR}/src/EventRules/Heights.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Rolls.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rolls.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.cpp
-            ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.h ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.cpp)
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.h ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventRules/StemRoles.h ${PROJECT_SOURCE_DIR}/src/EventRules/StemRoles.cpp)

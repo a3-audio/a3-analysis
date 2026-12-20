@@ -71,5 +71,8 @@ namespace eventrules
 	constexpr double rollLiftCycles = 0.5;               // ...half a wave across the roll: up to its end, home on the next downbeat
 	constexpr double buildUpRiseDegrees = 80;            // build-up: RISE climbs 80 above its start (its own climb is to 60)
 	constexpr double breakdownSinkDegrees = 15;          // breakdown: from 15 down to the horizon and back, once
-	constexpr std::array<int, 2> breakdownSinkStems { 0, 1 };   // ...on FLOOR (bass) and TOPS (drums); music and vocals stay
+	constexpr std::array<int, 1> breakdownSinkStems { 0 };   // ...on FLOOR (bass) only: the tops never RISE (StemRoles.h)
+
+	// Stem roles (2026-12-20, StemRoles.h): what every rule set's shots are held to. No Python counterpart.
+	constexpr double stemSilentBelowDb = -60.0;          // a stem below this on the beat a shot lands in is silent there
 }
