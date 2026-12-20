@@ -58,4 +58,18 @@ namespace eventrules
 	constexpr int gapVocalDelayBeats = 1;                // GAP_VOCAL_DELAY_BEATS
 	constexpr double gapVocalBars = 0.5;                 // GAP_VOCAL_BARS
 	constexpr int gapGroupEveryBars = 4;                 // GAP_GROUP_EVERY_BARS
+
+	// v5 heights (2026-12-20): the height waves A3 Tunes' rules v5 lays on the shots it anchors on an analysed event
+	// (Heights.h). No Python counterpart. Degrees above the horizon; nothing goes below it, since a horizontal speaker
+	// layout cannot tell a height below the horizon from one above. The depths are the ELEVATION tile's presets
+	// where one fits (a3-tunes ShotSettings.cpp: LIFT 30, SWELL 60), so the editor lights them.
+	constexpr double heightPhraseBars = 4;               // a phrase, as the height waves count it
+	constexpr double heightMaxDegrees = 90;              // the zenith (motionlite's maxHeight): no wave asks for more
+	constexpr double dropSwellDegrees = 60;              // drop: the tops' CROSS swells as the tile's SWELL...
+	constexpr double dropSwellCyclesPerPhrase = 1;       // ...one wave per phrase
+	constexpr double rollLiftDegrees = 30;               // roll: the tops' ORBIT lifts as the tile's LIFT...
+	constexpr double rollLiftCycles = 0.5;               // ...half a wave across the roll: up to its end, home on the next downbeat
+	constexpr double buildUpRiseDegrees = 80;            // build-up: RISE climbs 80 above its start (its own climb is to 60)
+	constexpr double breakdownSinkDegrees = 15;          // breakdown: from 15 down to the horizon and back, once
+	constexpr std::array<int, 2> breakdownSinkStems { 0, 1 };   // ...on FLOOR (bass) and TOPS (drums); music and vocals stay
 }

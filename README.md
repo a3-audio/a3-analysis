@@ -20,6 +20,23 @@ This repository ships no package of its own; its code is compiled into `stemdeck
 | Stem set reading | `StemSet`, `StemReader`, `StemNames`, `A3mkvInfo`, `A3mkvStemReader`, `A3tAdapter`, `LibraryPath`, `FileLock`, `PlaylistM3u` (extended M3U8 read and write) |
 | Tempo, bar, sections | `TempoAnalysis`, `BarPhase`, `SectionAnalysis`, `Sections`, `CachedGrid`, `GridEdit`, `AnalysisSteps.h`, `LibraryGrids`, `GridAction.h` |
 | Waveform | `WaveformColumns.h`, `WaveformScale.h` (the numbers; drawing stays in StemDeck) |
+| Event rules | `EventRules/` (pure C++): rules v1 to v4 (`Rules.h`, the roll finder `Rolls.h`), their numbers in `RuleConstants.h`, and the height waves of A³ Tunes' rules v5 (`Heights.h`) |
+
+### Rules v5's height waves
+
+A³ Tunes' rules v5 lays shots on the events of the server's analysis (build-up, roll, drop, breakdown); the
+height each of them carries comes from `EventRules/Heights.h`, written as the editor's ELEVATION tile writes
+it (base, depth, invert, rate), with every number in `RuleConstants.h` under "v5 heights":
+
+| Event | Shot | Height |
+|---|---|---|
+| drop | the tops' CROSS | SWELL, 60° above its start, one wave per 4-bar phrase; a shorter shot one wave, shallower in proportion |
+| roll | the tops' ORBIT | LIFT, 30° above its start, half a wave: up to the roll's end, home on the landing's downbeat |
+| build-up | RISE on the music | 80° above its start (RISE's own climb reaches 60°) |
+| breakdown | RISE on bass and drums | from 15° down to the horizon and back; music and vocals stay |
+
+Between events nothing moves, and no height goes below the horizon. `heightRateFor` is the one place where a
+count of waves becomes a shot's `rate` (today: cycles across the whole shot). Rules v1 to v4 are unchanged.
 | Events | `StemEventsFile`, `StemEvents`, `TrackEvents`, `PositionEvents.h`, `MotionLite`, `EventScheduler` (the spatial laws, `Buses.h` and `PadState.h` they use are a3-library's `src/a3-spatial`) |
 | Event editing | `EventDocument` (the events of one track while they are edited: format checks, undo/redo with groups), `PathRecorder` (a REC gesture into a Pos or Width set's path). Imported on 2026-11-29 from A³ Tunes `e74ffe5` (history stays in a3-tunes). Plain C++ over `a3t::Event`: errors are `std::string`; saving stays with the consumer, since it needs the a3t writer, which `a3-analysis` does not link |
 | Editor widgets (`src/ui/`, target `a3-analysis-ui`) | `EventPanel` (the selected event's editor with the REC row; JUCE components over `EventDocument`, colours from a3-library's `EditorStyle`, sizes from its own height, texts set smaller rather than cut, rows when narrow such as the deck's 480x300, captioned tiles when wide as in A³ Tunes (the stem named, not keyed; a host tile via `setHostTile`), a tooltip on every control), `StemDirections` (`directionsAt`: each stem's `StemDirection` at a beat, for a3-library's `SphereView`). Moved from A³ Tunes on 2026-11-29 (plan 11, Stage 5) |
