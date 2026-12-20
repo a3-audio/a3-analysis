@@ -190,6 +190,15 @@ namespace motionlite
 
 	double shotLengthBeats (double bars) { return validLength (bars) * beatsPerBar; }
 
+	std::optional<a3t::NoteValue> steppedStemSpeed (std::optional<a3t::NoteValue> speed, Shape shape, bool faster)
+	{
+		const auto from = speed.value_or (defaultSpeed (shape));
+		const auto to = faster ? a3t::fasterNoteValue (from) : a3t::slowerNoteValue (from);
+		if (to == defaultSpeed (shape))
+			return std::nullopt;
+		return to;
+	}
+
 	void StemMotion::startEvent (Shape shape, bool reversed, double lengthBars, std::uint64_t seed,
 								 std::optional<a3t::NoteValue> speed, const ElevationMod& elev)
 	{
@@ -225,7 +234,7 @@ namespace motionlite
 		shot.shape = shape;
 		shot.seed = seed;
 		shot.reversed = reversedValue;
-		shot.speed = speedValue;
+		shot.speed = speedValue.value_or (defaultSpeed (shape));
 		shot.elev = elevValue;
 		shot.lengthBeats = shotLengthBeats (lengthBarsValue);
 		if (shift)

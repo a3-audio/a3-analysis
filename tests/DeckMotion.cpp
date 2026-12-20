@@ -66,6 +66,18 @@ protected:
 };
 }
 
+// A stem's speed is unset until set (each shape's own); it can be unset again.
+TEST_F (DeckMotionEvents, AStemsSpeedIsUnsetUntilSet)
+{
+	EXPECT_FALSE (motion.speed (0).has_value());
+	EXPECT_TRUE (motion.setSpeed (0, a3t::NoteValue::eighthTriplet));
+	EXPECT_EQ (motion.speed (0), a3t::NoteValue::eighthTriplet);
+	EXPECT_FALSE (motion.speed (1).has_value());
+	EXPECT_TRUE (motion.setSpeed (0, std::nullopt));
+	EXPECT_FALSE (motion.speed (0).has_value());
+	EXPECT_FALSE (motion.speed (7).has_value()) << "no such stem";
+}
+
 TEST_F (DeckMotionEvents, AnEventStartsItsStemsMotion)
 {
 	motion.setEvents ({ event (2, 8.0, Shape::rise) });

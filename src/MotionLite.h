@@ -53,6 +53,10 @@ namespace motionlite
 		return shape == Shape::orbit ? a3t::defaultLapRate : a3t::defaultHopRate;
 	}
 
+	// The stem's speed a step faster (half the value) or slower, swiped on a pad of `shape`: from unset, from that
+	// shape's own; a step that lands on the shape's own is unset again, so every shape plays at its own once more.
+	std::optional<a3t::NoteValue> steppedStemSpeed (std::optional<a3t::NoteValue> speed, Shape shape, bool faster);
+
 	// Height modulation of a shot (2026-12-15), what a stem's elevation does while it runs: a wave from the `base` height
 	// up by `depth` degrees and back, one per `rate` note value (unset: one across the shot, as RISE always rose once),
 	// upside down with `invert`; the result stays between 0 and 90 degrees. Unset base: the home height; unset depth:
@@ -101,9 +105,10 @@ namespace motionlite
 		// The stem's direction; a press uses it.
 		void setReversed (bool newReversed) { reversedValue = newReversed; }
 		bool reversed() const { return reversedValue; }
-		// The stem's note value; a press uses it, whatever the shape.
-		void setSpeed (a3t::NoteValue newSpeed) { speedValue = newSpeed; }
-		a3t::NoteValue speed() const { return speedValue; }
+		// The stem's note value; a press uses it, whatever the shape. Unset (the default): each shape's own,
+		// defaultSpeed (shape) -- a CROSS or SCAT hops once a beat, an ORBIT laps once a bar.
+		void setSpeed (std::optional<a3t::NoteValue> newSpeed) { speedValue = newSpeed; }
+		std::optional<a3t::NoteValue> speed() const { return speedValue; }
 		// Starts now with its own length, direction and tempo. Never toggles: it replaces the
 		// running shot (also of the same shape, also a returning one) and a pending press.
 		// Unset speed: defaultSpeed (shape).
@@ -144,7 +149,7 @@ namespace motionlite
 		spatial::Pose home;
 		double lengthBarsValue = 4.0;
 		bool reversedValue = false;
-		a3t::NoteValue speedValue = a3t::defaultLapRate;
+		std::optional<a3t::NoteValue> speedValue;
 		ElevationMod elevValue;
 		std::optional<Shot> running;
 		std::optional<Shot> pending;

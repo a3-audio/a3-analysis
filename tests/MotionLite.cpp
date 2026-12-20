@@ -760,7 +760,7 @@ TEST (MotionLite, TheDefaultSpeedIsALapABarAndAHopABeat)
 	EXPECT_EQ (defaultSpeed (Shape::orbit), NoteValue::oneBar);
 	EXPECT_EQ (defaultSpeed (Shape::ping), NoteValue::quarter);
 	EXPECT_EQ (defaultSpeed (Shape::scat), NoteValue::quarter);
-	EXPECT_EQ (StemMotion().speed(), NoteValue::oneBar) << "a stem's pads start at the lap's default";
+	EXPECT_FALSE (StemMotion().speed().has_value()) << "a stem's pads start at each shape's own";
 }
 
 TEST (MotionLite, AnOrbitLapsOncePerNoteValue)
@@ -876,6 +876,59 @@ TEST (MotionLite, SetSpeedTakesTheNoteValue)
 	StemMotion motion;
 	motion.setSpeed (NoteValue::sixteenthDotted);
 	EXPECT_EQ (motion.speed(), NoteValue::sixteenthDotted);
+}
+
+// A stem whose speed nobody set plays every shape at its own: CROSS and SCAT hop once a beat, ORBIT laps once a bar.
+TEST (MotionLite, AStemWithoutASpeedHopsEveryBeatAndLapsOnceABar)
+{
+	for (const auto shape : { Shape::ping, Shape::scat, Shape::orbit })
+	{
+		StemMotion motion;
+		motion.setHome (home);
+		EXPECT_FALSE (motion.speed().has_value());
+		motion.advance (at (4.0), 0.0);
+		motion.press (shape, true, 7);   // SHIFT: now
+		for (int quarterBeat = 0; quarterBeat < 12; ++quarterBeat)
+		{
+			const double t = quarterBeat / 4.0;
+			const auto frame = motion.advance (at (4.0 + t), beatSeconds / 4.0);
+			const auto expected = shapePose (shape, home, t, 16.0, 7, false, defaultSpeed (shape));
+			EXPECT_NEAR (wrapDiff (frame.pose.azimuth, expected.azimuth), 0.0f, 1e-3f) << (int) shape << " at " << t;
+		}
+	}
+	EXPECT_EQ (defaultSpeed (Shape::ping), NoteValue::quarter);
+	EXPECT_EQ (defaultSpeed (Shape::scat), NoteValue::quarter);
+	EXPECT_EQ (defaultSpeed (Shape::orbit), NoteValue::oneBar);
+	// A hop a beat: the same place within a beat, another one the next beat.
+	EXPECT_EQ (shapePose (Shape::ping, home, 1.25, 16.0, 7, false, NoteValue::quarter).azimuth,
+			   shapePose (Shape::ping, home, 1.75, 16.0, 7, false, NoteValue::quarter).azimuth);
+	EXPECT_NE (shapePose (Shape::ping, home, 1.75, 16.0, 7, false, NoteValue::quarter).azimuth,
+			   shapePose (Shape::ping, home, 2.25, 16.0, 7, false, NoteValue::quarter).azimuth);
+	// A lap a bar: a quarter turn a beat.
+	EXPECT_NEAR (wrapDiff (shapePose (Shape::orbit, home, 1.0, 16.0, 7, false, NoteValue::oneBar).azimuth, home.azimuth - 90.0f),
+				 0.0f, 1e-3f);
+}
+
+// A swipe up or down on a pad steps the stem's speed from that pad's own when it is unset, and a step that lands on
+// the pad's own unsets it again: the way back to every shape at its own.
+TEST (MotionLite, AStemsSpeedStepsFromThePadsOwnAndBackToUnset)
+{
+	EXPECT_EQ (steppedStemSpeed (std::nullopt, Shape::scat, true), NoteValue::eighth);
+	EXPECT_EQ (steppedStemSpeed (std::nullopt, Shape::ping, false), NoteValue::half);
+	EXPECT_EQ (steppedStemSpeed (std::nullopt, Shape::orbit, true), NoteValue::half);
+	EXPECT_EQ (steppedStemSpeed (NoteValue::eighth, Shape::scat, false), std::nullopt);
+	EXPECT_EQ (steppedStemSpeed (NoteValue::half, Shape::orbit, false), std::nullopt);
+	EXPECT_EQ (steppedStemSpeed (NoteValue::eighth, Shape::orbit, false), NoteValue::quarter) << "not ORBIT's own: kept";
+	EXPECT_EQ (steppedStemSpeed (NoteValue::thirtySecond, Shape::scat, true), NoteValue::thirtySecond) << "clamped";
+	EXPECT_EQ (steppedStemSpeed (NoteValue::eighthTriplet, Shape::scat, false), NoteValue::quarterTriplet) << "the feel kept";
+}
+
+TEST (MotionLite, AStemsSpeedCanBeUnsetAgain)
+{
+	StemMotion motion;
+	motion.setSpeed (NoteValue::eighth);
+	motion.setSpeed (std::nullopt);
+	EXPECT_FALSE (motion.speed().has_value());
 }
 
 // The speed is taken at the press, as the direction: changing it while the

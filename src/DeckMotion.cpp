@@ -63,13 +63,13 @@ bool DeckMotion::setReversed (int stem, bool reversed)
 	return true;
 }
 
-bool DeckMotion::setSpeed (int stem, a3t::NoteValue speed)
+bool DeckMotion::setSpeed (int stem, std::optional<a3t::NoteValue> speed)
 {
 	Command command { Kind::setSpeed, stem };
 	command.speed = speed;
 	if (! push (command))
 		return false;
-	speedMirror[(size_t) stem] = command.speed;
+	speedMirror[(size_t) stem] = speed ? a3t::indexOf (*speed) : unsetSpeed;
 	return true;
 }
 
@@ -301,9 +301,14 @@ motionlite::ElevationMod DeckMotion::elevation (int stem) const
 	return validStem (stem) ? elevationMirror[(size_t) stem] : motionlite::ElevationMod {};
 }
 
-a3t::NoteValue DeckMotion::speed (int stem) const
+std::optional<a3t::NoteValue> DeckMotion::speed (int stem) const
 {
-	return validStem (stem) ? speedMirror[(size_t) stem].load (std::memory_order_relaxed) : a3t::defaultLapRate;
+	if (! validStem (stem))
+		return std::nullopt;
+	const int index = speedMirror[(size_t) stem].load (std::memory_order_relaxed);
+	if (index == unsetSpeed)
+		return std::nullopt;
+	return a3t::allNoteValues()[(size_t) index];
 }
 
 spatial::Pose DeckMotion::posePlayed (int stem) const
