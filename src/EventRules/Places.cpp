@@ -33,6 +33,15 @@ namespace eventrules
 			return beat;
 		}
 
+		// The quiet beats after `end`, up to the next sound or the track's end.
+		int pauseAfterUnit (const std::vector<double>& levels, int end, double threshold)
+		{
+			int after = end;
+			while (after < (int) levels.size() && levels[(size_t) after] < threshold)
+				++after;
+			return after - end;
+		}
+
 		double barLevelByPower (const std::vector<double>& levels, int bar)
 		{
 			std::vector<double> beats;
@@ -82,6 +91,23 @@ namespace eventrules
 			return at < below ? at : aboveFrom + (at - below);
 		}
 
+		double apart (double a, double b) { return std::abs (std::remainder (a - b, 360.0)); }
+
+		// A voice's next place (round 3): at least voiceApartDegrees from the one before, evenly over the rest of the
+		// circle by draw, and not back within placeJitterDegrees of the one before that (redrawn, reseedTries at most).
+		double farFrom (double before, std::optional<double> beforeThat, std::uint64_t seed)
+		{
+			double azimuth = before;
+			for (int attempt = 0; attempt < reseedTries; ++attempt)
+			{
+				const double draw = unit (seed, 4 + attempt);
+				azimuth = wrapDegrees (before + voiceApartDegrees + draw * (360.0 - 2.0 * voiceApartDegrees));
+				if (! beforeThat || apart (azimuth, *beforeThat) >= placeJitterDegrees)
+					break;
+			}
+			return azimuth;
+		}
+
 		struct LastPlace
 		{
 			std::optional<int> sector;
@@ -101,6 +127,68 @@ namespace eventrules
 		}
 	}
 
+	namespace
+	{
+		// A stretch of a voice that gets one place: a sung line (a phrase) or a chop.
+		struct VoiceUnit
+		{
+			int start = 0, end = 0;   // beats, end exclusive
+			bool chop = false;
+		};
+
+		std::vector<std::pair<int, int>> soundingRuns (const std::vector<double>& levels, double threshold)
+		{
+			std::vector<std::pair<int, int>> runs;
+			for (int beat = 0; beat < (int) levels.size();)
+			{
+				if (levels[(size_t) beat] < threshold)
+				{
+					++beat;
+					continue;
+				}
+				const int start = beat;
+				while (beat < (int) levels.size() && levels[(size_t) beat] >= threshold)
+					++beat;
+				runs.push_back ({ start, beat });
+			}
+			return runs;
+		}
+
+		// The voice's phrases, each a sung line unless it holds nothing longer than a chop (then every run of it is a
+		// chop), and its sounding runs outside any phrase (too short for one), each a chop. A run too long to be a
+		// phrase (a held part) is neither. In time order.
+		std::vector<VoiceUnit> voiceUnits (const Bars& bars, int stem, const std::vector<double>& levels, double threshold)
+		{
+			const auto runs = soundingRuns (levels, threshold);
+			const auto phrases = findPhrases (bars, stem);
+			const auto isChop = [] (const std::pair<int, int>& run) { return run.second - run.first <= voiceChopMaxBeats; };
+			std::vector<VoiceUnit> units;
+			size_t next = 0;
+			for (const auto& run : runs)
+			{
+				while (next < phrases.size() && phrases[next].end <= run.first)
+					++next;
+				const bool inPhrase = next < phrases.size() && phrases[next].start <= run.first;
+				if (! inPhrase)
+				{
+					if (isChop (run))
+						units.push_back ({ run.first, run.second, true });
+					continue;
+				}
+				const auto& phrase = phrases[next];
+				const bool sung = std::any_of (runs.begin(), runs.end(), [&] (const std::pair<int, int>& r)
+				{
+					return r.first >= phrase.start && r.second <= phrase.end && ! isChop (r);
+				});
+				if (! sung)
+					units.push_back ({ run.first, run.second, true });
+				else if (run.first == phrase.start)
+					units.push_back ({ phrase.start, phrase.end, false });
+			}
+			return units;
+		}
+	}
+
 	std::vector<Place> voicePlaces (const Bars& bars, int stem)
 	{
 		const auto* levels = beatLevelsOf (bars, stem);
@@ -109,15 +197,23 @@ namespace eventrules
 		const auto threshold = soundingThreshold (*levels);
 		if (! threshold)
 			return {};
+		const auto units = voiceUnits (bars, stem, *levels, *threshold);
 		std::vector<Place> places;
 		int soundEnd = 0;
 		double placeEnd = 0.0;
-		for (const auto& phrase : findPhrases (bars, stem))
+		for (size_t i = 0; i < units.size(); ++i)
 		{
-			const int attack = firstAttack (*levels, phrase.start, *threshold, soundEnd);
-			const int start = std::max (attack, (int) std::ceil (placeEnd));
-			soundEnd = phrase.end;
-			const auto length = holdLength (phrase.end - start + 1, phrase.end + phrase.pauseAfter - start);
+			const auto& unit = units[i];
+			const int attack = unit.chop ? unit.start : firstAttack (*levels, unit.start, *threshold, soundEnd);
+			int start = std::max (attack, (int) std::ceil (placeEnd));
+			// A beat ahead into the quiet before it, so the 3D is up when the voice starts (the players ramp it over a beat).
+			if (start == attack && attack - voiceLeadBeats >= std::max (soundEnd, (int) std::ceil (placeEnd))
+				&& (*levels)[(size_t) (attack - voiceLeadBeats)] < *threshold)
+				start = attack - voiceLeadBeats;
+			soundEnd = unit.end;
+			const int nextSound = i + 1 < units.size() ? units[i + 1].start : (int) levels->size();
+			const int room = std::max (unit.end, nextSound) - start;
+			const auto length = holdLength (unit.end - start + 1, unit.chop ? room : unit.end + pauseAfterUnit (*levels, unit.end, *threshold) - start);
 			if (! length)
 				continue;
 			places.push_back ({ stem, (double) start, *length });
@@ -197,16 +293,21 @@ namespace eventrules
 					order.push_back (i);
 			std::stable_sort (order.begin(), order.end(), [&] (size_t a, size_t b) { return places[a].beat < places[b].beat; });
 			LastPlace last;
+			std::optional<double> azimuth, azimuthBefore;
 			for (const auto i : order)
 			{
 				auto& place = places[i];
 				const auto seed = seedOf (place);
 				const int sector = sectorBut (last.sector, unit (seed, 0));
 				place.azimuth = wrapDegrees (sector * 360.0 / phraseSectors + placeJitterDegrees * (2.0 * unit (seed, 1) - 1.0));
+				if (stem == vocalsStem && azimuth)
+					place.azimuth = farFrom (*azimuth, azimuthBefore, seed);
 				place.elevation = heightAwayFrom (last.height, unit (seed, 2));
 				place.orbit = stem == topsStem && orbitNext (last, unit (seed, 3));
-				last.sector = sector;
+				last.sector = sectorOf (place.azimuth);
 				last.height = place.elevation;
+				azimuthBefore = azimuth;
+				azimuth = place.azimuth;
 			}
 		}
 	}

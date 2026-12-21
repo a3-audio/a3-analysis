@@ -151,4 +151,8 @@ namespace eventrules
 	constexpr double sweepDepthMinDegrees = 15;          // ...and each piece's wave climbs between this...
 	constexpr double sweepDepthMaxDegrees = 40;          // ...and this above it
 
+	// v5 places, round 3 (2026-12-21, Places.h): every vocal chop a place of its own, far from the one before.
+	constexpr int voiceChopMaxBeats = 3;                 // a snippet: a run of sound shorter than a bar
+	constexpr int voiceLeadBeats = 1;                    // a voice's place starts a beat ahead of it, where that beat is quiet
+	constexpr double voiceApartDegrees = 90.0;           // a voice's place lies at least this far from the one before
 }
