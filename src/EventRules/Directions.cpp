@@ -66,6 +66,17 @@ namespace eventrules
 		}
 
 		bool isHit (const Shot& s) { return s.shape == Shape::ping || s.shape == Shape::scat; }
+
+		// The least turn from one hit of the shot to the next, over the hits before its last beat (which goes home).
+		double leastTurnInside (const Shot& s, const HitAzimuth& azimuth)
+		{
+			const double hop = a3t::lengthInBeats (speedOf (s)), length = lengthBeats (s);
+			const double moving = length > 1.0 ? length - 1.0 : length;
+			double least = 360.0;
+			for (double t = hop; t < moving - justIn; t += hop)
+				least = std::min (least, apart (azimuth (s, t + justIn), azimuth (s, t - hop + justIn)));
+			return least;
+		}
 	}
 
 	std::uint64_t reseed (std::uint64_t seed, int attempt)
@@ -101,7 +112,7 @@ namespace eventrules
 			reseedFor (shot, hitClearanceDegrees, [&] (const Shot& s)
 			{
 				const double first = firstHit (s, azimuth);
-				return std::min (apart (first, 0.0), last ? apart (first, *last) : 360.0);
+				return std::min ({ apart (first, 0.0), last ? apart (first, *last) : 360.0, leastTurnInside (s, azimuth) });
 			});
 			before = &shot;
 		}

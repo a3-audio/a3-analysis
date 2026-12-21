@@ -19,13 +19,13 @@ using namespace eventrules;
 
 namespace
 {
-	// The fake player: a CROSS or SCAT stands at (seed % 360) degrees from home for its whole length, an ORBIT turns
-	// half a lap to 180.
+	// The fake player: a CROSS or SCAT starts at (seed % 360) degrees from home and turns a right angle on every beat's
+	// hit, an ORBIT turns half a lap to 180.
 	double fakeAzimuth (const Shot& s, double t)
 	{
 		if (s.shape == Shape::orbit)
 			return 180.0 * t / (s.bars * beatsPerBar);
-		return (double) (s.seed % 360);
+		return (double) (s.seed % 360) + 90.0 * std::floor (t);
 	}
 
 	Shot shotOf (int stem, double beat, Shape shape, double bars, std::uint64_t seed)
@@ -61,11 +61,12 @@ TEST (Directions, SectorsAreCentredOnHome)
 
 TEST (Directions, ATopsHitChainNeverStartsWhereTheLastHitWasNorAtHome)
 {
-	// Two chained tops shots both standing at 100 degrees: the second is reseeded away from it, and from home.
-	std::vector<Shot> shots { shotOf (topsStem, 0, Shape::scat, 1, 100), shotOf (topsStem, 4, Shape::scat, 1, 100 + 360) };
+	// The first shot's last hit (before its home beat) is at 100 + 180 = 280; the second would start there: it is
+	// reseeded away from it, and from home.
+	std::vector<Shot> shots { shotOf (topsStem, 0, Shape::scat, 1, 100), shotOf (topsStem, 4, Shape::scat, 1, 280 + 360) };
 	turnEachHit (shots, fakeAzimuth);
 	EXPECT_EQ (100u, shots[0].seed) << "100 is clear of home: kept";
-	EXPECT_GE (apart (fakeAzimuth (shots[1], 0), 100.0), hitClearanceDegrees);
+	EXPECT_GE (apart (fakeAzimuth (shots[1], 0), fakeAzimuth (shots[0], 3.0 - 1e-6)), hitClearanceDegrees);
 	EXPECT_GE (apart (fakeAzimuth (shots[1], 0), 0.0), hitClearanceDegrees);
 }
 
@@ -111,4 +112,21 @@ TEST (Directions, TheSameShotsGetTheSameSeeds)
 	turnEachHit (b, fakeAzimuth);
 	movePhrasesAround (b, fakeAzimuth);
 	EXPECT_EQ (a, b);
+}
+
+TEST (Directions, EveryHitOfADrumShotLandsAwayFromTheHitBefore)
+{
+	// A fake SCAT whose even seeds hop 10 degrees a hit and odd ones 100: the drums' shot gets a seed of the second
+	// kind. Hit n stands at (seed % 360) + n * step for its 1/16.
+	const HitAzimuth hopping = [] (const Shot& s, double t)
+	{
+		const auto hit = (int) std::floor (t / 0.25);
+		return (double) (s.seed % 360) + hit * (s.seed % 2 == 0 ? 10.0 : 100.0);
+	};
+	Shot scat = shotOf (topsStem, 0, Shape::scat, 1, 100);
+	scat.speed = a3t::NoteValue::sixteenth;
+	std::vector<Shot> shots { scat };
+	turnEachHit (shots, hopping);
+	for (double t = 0.25; t < 3.0; t += 0.25)
+		EXPECT_GE (apart (hopping (shots[0], t + 1e-6), hopping (shots[0], t - 0.25 + 1e-6)), hitClearanceDegrees) << t;
 }

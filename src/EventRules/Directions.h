@@ -12,7 +12,9 @@
 // shapePose); the rules re-pick a seed -- deterministically, reseed (seed, 1), (seed, 2), ... -- until the places say
 // what the music asks:
 //   - the drums' hits: every shot of the tops starts away from home and, in a chain of shots (a roll's stages, a fill
-//     after a fill), away from the last hit of the shot before, by hitClearanceDegrees;
+//     after a fill), away from the last hit of the shot before, and each of its hits lands away from the one before
+//     it, by hitClearanceDegrees (a CROSS does so by its own jumps; a SCAT's are random, so its seed is chosen -- on a
+//     long SCAT no seed of the reseedTries may manage, and the best one is taken);
 //   - the phrases: each phrase's CROSS starts in another sector than the phrase before; after a run's ORBIT, in the
 //     sector the ORBIT ended in.
 // The rules stay free of the players' headers: the azimuth is handed in (HitAzimuth). Home is taken as 0: CROSS and
