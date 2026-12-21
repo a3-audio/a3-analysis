@@ -62,7 +62,7 @@ namespace eventrules
 	// `heights` (per beat, degrees: Brightness.h's sweepHeights), when given, drive the height (plan v6): a span starts at
 	// its first beat's height, every piece (at most brightPieceMaxBars) starts where the one before ended and ramps to the
 	// height at its end in half a wave, or, where that changes less than brightRampMinDegrees, holds it with the seeded
-	// wave shrunk by brightWaveShare. Empty: the seeded height of round 3.
+	// wave shrunk by brightWaveShare (never past brightTopDegrees). Empty: the seeded height of round 3.
 	std::vector<Sweep> sweepsOver (const std::vector<std::pair<int, int>>& spans, int stem, double bpm, const SweepSeed&,
 								   const std::vector<double>& heights = {});
 

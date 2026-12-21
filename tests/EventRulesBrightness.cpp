@@ -200,3 +200,21 @@ TEST (Brightness, ADropsCrossEntersAtTheBrightnessOfTheDropNotAtTheBuildUpsHeigh
 	EXPECT_NEAR (*entry.height.base, sweepHeights (bars, musicStem, {})[32 * beatsPerBar], 0.1);
 	EXPECT_FALSE (dropEntry (loudBars (48), 32, 0).height.base.has_value());
 }
+
+TEST (Brightness, NoSweepWaveCarriesTheHeightAboveTheTop)
+{
+	// A long build-up holds at the top for bars: the small wave on top of it must not climb past brightTopDegrees.
+	auto bars = loudBars (64);
+	centroid (bars, musicStem, 0, 64, 500.0);
+	for (int beat = 32 * beatsPerBar; beat < 48 * beatsPerBar; ++beat)
+		bars.centroidPerBeat[musicStem][(size_t) beat] = beat < 40 * beatsPerBar ? 500.0 * std::pow (4.0, (beat - 32.0 * beatsPerBar) / (8.0 * beatsPerBar)) : 2000.0;
+	const int drop = 48 * beatsPerBar;
+	const auto heights = sweepHeights (bars, musicStem, { drop });
+	const auto chain = sweepsOver ({ { 0, drop } }, musicStem, 127.0, seedOfBeat, heights);
+	double highest = 0.0;
+	for (const auto& piece : chain)
+		for (double t = 0.0; t < piece.bars * beatsPerBar; t += 0.25)
+			highest = std::max (highest, playedElevation (piece, t));
+	EXPECT_GE (highest, brightTopDegrees - 1.0);
+	EXPECT_LE (highest, brightTopDegrees + 0.01);
+}

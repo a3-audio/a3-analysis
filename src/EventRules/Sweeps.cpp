@@ -91,7 +91,8 @@ namespace eventrules
 			piece.depth = 0.0;
 			if (piece.bars >= sweepWaveMinBars)
 			{
-				piece.depth = brightWaveShare * (sweepDepthMinDegrees + unit (seed, 3) * (sweepDepthMaxDegrees - sweepDepthMinDegrees));
+				const double wave = brightWaveShare * (sweepDepthMinDegrees + unit (seed, 3) * (sweepDepthMaxDegrees - sweepDepthMinDegrees));
+				piece.depth = std::clamp (brightTopDegrees - from, 0.0, wave);   // the wave never carries it past the top
 				piece.wave = cyclesIn (piece.bars, std::max (1.0, std::floor (piece.bars / sweepWaveBars)));
 			}
 		}
