@@ -116,13 +116,21 @@ TEST (Percussion, AFluxSpikeOnAPhrasesLastBarIsAFill)
 	EXPECT_EQ (std::optional { N::eighth }, kept[0].speed) << "the fill's hits are the groove's 8ths";
 }
 
-TEST (Percussion, AGivenSpanDeviatesAsTheAnalysisSaysAndCutsTheShot)
+TEST (Percussion, AHeardRollDeviatesWhereTheBarsRiseAcrossItAndCutsTheShot)
 {
-	const auto bars = grooveBars();
+	auto bars = grooveBars();
+	topsAttacksIn (bars, 21, 22, 2.9);   // 8ths, then 16ths -- not half as many again: no fill of its own
 	const auto kept = holdTheGroove ({ shotOf (topsStem, 80.0, Shape::scat, 4.0) }, bars, bpm, { { 20, 22 } });
 	ASSERT_EQ (1u, kept.size());
 	EXPECT_EQ (2.0, kept[0].bars);
-	EXPECT_EQ (std::optional { N::eighth }, kept[0].speed);
+	EXPECT_EQ (std::optional { N::eighth }, kept[0].speed) << "four 8th beats, four 16th beats: the lower middle";
+}
+
+TEST (Percussion, AHeardRollTheBarsDoNotConfirmMovesNothing)
+{
+	// The analysis hears rolls in a steady hat pattern; the kick shares the stem, so the bars must agree.
+	const auto bars = grooveBars();
+	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 80.0, Shape::scat, 4.0) }, bars, bpm, { { 20, 22 } }).empty());
 }
 
 TEST (Percussion, AShotLeftWithLessThanABeatIsDropped)
@@ -132,7 +140,7 @@ TEST (Percussion, AShotLeftWithLessThanABeatIsDropped)
 	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 63.5, Shape::scat, 1.0) }, bars, bpm).empty());
 }
 
-TEST (Percussion, WithoutAttacksOnlyFillsAndGivenSpansMoveAndTheSpeedStays)
+TEST (Percussion, WithoutAttacksOnlyFillsAndHeardRollsMoveAndTheSpeedStays)
 {
 	auto bars = grooveBars();
 	for (auto& perStem : bars.onsetsPerBeat)
@@ -140,16 +148,19 @@ TEST (Percussion, WithoutAttacksOnlyFillsAndGivenSpansMoveAndTheSpeedStays)
 	bars.flux[(size_t) fillPhraseBars - 1] = 3.0;
 	auto fill = shotOf (topsStem, 28.0, Shape::ping, 1.0);
 	fill.speed = N::quarter;
-	const auto kept = holdTheGroove ({ fill, shotOf (topsStem, 40.0, Shape::ping, 1.0) }, bars, bpm);
-	ASSERT_EQ (1u, kept.size());
+	const auto kept = holdTheGroove ({ fill, shotOf (topsStem, 40.0, Shape::ping, 1.0), shotOf (topsStem, 80.0, Shape::scat, 1.0) },
+									 bars, bpm, { { 20, 21 } });
+	ASSERT_EQ (2u, kept.size());
 	EXPECT_EQ (28.0, kept[0].beat);
 	EXPECT_EQ (std::optional { N::quarter }, kept[0].speed);
+	EXPECT_EQ (80.0, kept[1].beat) << "without attacks a heard roll is taken as heard";
 }
 
-TEST (Percussion, TheDeviationsAreTheFillsRollsAndGivenSpansInOrder)
+TEST (Percussion, TheDeviationsAreTheFillsAndConfirmedRollsInOrder)
 {
 	auto bars = grooveBars();
 	topsAttacksIn (bars, 30, 31, 8.0);
+	topsAttacksIn (bars, 21, 22, 2.9);
 	bars.flux[(size_t) fillPhraseBars - 1] = 3.0;
 	const std::vector<std::pair<int, int>> expected { { 7, 8 }, { 20, 22 }, { 30, 31 } };
 	EXPECT_EQ (expected, topsDeviations (bars, bpm, { { 20, 22 } }));

@@ -63,6 +63,24 @@ namespace eventrules
 			return result;
 		}
 
+		// A roll something else heard, as the bars see it: a bar in it denser than before, or the levels rising across
+		// it. Without attacks the bars cannot say: taken as heard.
+		bool confirmed (const Bars& bars, std::pair<int, int> span)
+		{
+			if (! bars.hasOnsets())
+				return true;
+			const int start = std::max (0, span.first), end = std::min (span.second, bars.count());
+			for (int bar = start; bar < end; ++bar)
+				if (denserThanBefore (bars, bar))
+					return true;
+			if (end - start < 2)
+				return false;
+			for (int bar = start; bar + 1 < end; ++bar)
+				if (barRollLevel (bars, bar) > barRollLevel (bars, bar + 1))
+					return false;
+			return barRollLevel (bars, end - 1) > barRollLevel (bars, start);
+		}
+
 		BarSpans joined (BarSpans spans)
 		{
 			std::sort (spans.begin(), spans.end());
@@ -116,9 +134,12 @@ namespace eventrules
 		return levels[(levels.size() - 1) / 2];
 	}
 
-	BarSpans topsDeviations (const Bars& bars, double bpm, const BarSpans& alsoDeviating)
+	BarSpans topsDeviations (const Bars& bars, double bpm, const BarSpans& heardRolls)
 	{
-		auto spans = alsoDeviating;
+		BarSpans spans;
+		for (const auto& roll : heardRolls)
+			if (confirmed (bars, roll))
+				spans.push_back (roll);
 		const auto found = findAllPassages (bars);
 		const auto gaps = findGaps (bars);
 		for (const auto& fill : findFills (bars))
@@ -135,9 +156,9 @@ namespace eventrules
 		return joined (std::move (spans));
 	}
 
-	std::vector<Shot> holdTheGroove (std::vector<Shot> shots, const Bars& bars, double bpm, const BarSpans& alsoDeviating)
+	std::vector<Shot> holdTheGroove (std::vector<Shot> shots, const Bars& bars, double bpm, const BarSpans& heardRolls)
 	{
-		const auto deviations = topsDeviations (bars, bpm, alsoDeviating);
+		const auto deviations = topsDeviations (bars, bpm, heardRolls);
 		std::vector<Shot> result;
 		for (auto shot : shots)
 		{

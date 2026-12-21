@@ -20,7 +20,10 @@
 //     jitter read as 14 to 19 "fills" a track (five reference sets, 2026-12-21); against the bars before it, 1 to 7,
 //   - it is a fill bar (findFills: a flux spike on a phrase's last bar),
 //   - it is in a roll (findRolls) or holds a floor gap (findGaps: a dropped hit that is no repeating pattern),
-//   - or a span handed in says so (the analysis' rolls).
+//   - or it is in a roll something else heard (the analysis' rolls) and the bars confirm it: a bar in it denser than
+//     before, or the levels rising across it. Unconfirmed, a heard roll moves nothing: on the reference sets the
+//     analysis heard 43 rolls in one track's steady 16th hats, 10 of them confirmed (2026-12-21). Without attacks
+//     measured a heard roll is taken as heard.
 // A regular snare is recognised only as "not denser than the bars before": the data has no kick or snare of its own, so a
 // fill played at the groove's density, or a snare moved to another beat, reads as groove. Pure, like the rest.
 namespace eventrules
@@ -34,10 +37,10 @@ namespace eventrules
 	int hitLevel (const Bars&, double fromBeat, double toBeat);
 
 	// The bars where the tops deviate from their groove, as above, joined and in order.
-	BarSpans topsDeviations (const Bars&, double bpm, const BarSpans& alsoDeviating = {});
+	BarSpans topsDeviations (const Bars&, double bpm, const BarSpans& heardRolls = {});
 
 	// The shots with the tops' held to the groove: a tops shot that starts outside a deviation is dropped, one that
 	// starts in one is cut to end with it (the longest event length that fits; under a beat it is dropped) and hops at
 	// its hits' note value (where attacks were measured; else its speed stays). The other stems' shots are untouched.
-	std::vector<Shot> holdTheGroove (std::vector<Shot>, const Bars&, double bpm, const BarSpans& alsoDeviating = {});
+	std::vector<Shot> holdTheGroove (std::vector<Shot>, const Bars&, double bpm, const BarSpans& heardRolls = {});
 }
