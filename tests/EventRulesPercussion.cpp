@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include "EventRules/Constants.h"
+#include "EventRules/Passages.h"
 #include "EventRules/Percussion.h"
 #include "EventRules/RuleConstants.h"
 
@@ -107,23 +108,61 @@ TEST (Percussion, ALongDensePassageIsANewPatternNotAFill)
 	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 64.0, Shape::scat, 1.0) }, bars, bpm).empty());
 }
 
-TEST (Percussion, AFluxSpikeOnAPhrasesLastBarIsAFill)
+// 2026-12-21, round 2 (the maintainer on Ellen Allien bar 141): only a genuine roll moves the drums; the standard
+// snare stays centred. A flux spike on the groove's own hits is no roll.
+TEST (Percussion, AFluxSpikeOnTheGroovesOwnHitsIsNoRoll)
 {
 	auto bars = grooveBars();
-	bars.flux[(size_t) fillPhraseBars - 1] = 3.0;   // bar 7: findFills' bar
-	const auto kept = holdTheGroove ({ shotOf (topsStem, 28.0, Shape::ping, 1.0) }, bars, bpm);
-	ASSERT_EQ (1u, kept.size());
-	EXPECT_EQ (std::optional { N::eighth }, kept[0].speed) << "the fill's hits are the groove's 8ths";
+	bars.flux[(size_t) fillPhraseBars - 1] = 3.0;   // bar 7: findFills' bar, at the groove's 8ths
+	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 28.0, Shape::ping, 1.0) }, bars, bpm).empty());
 }
 
-TEST (Percussion, AHeardRollDeviatesWhereTheBarsRiseAcrossItAndCutsTheShot)
+TEST (Percussion, AHeardRollThatRisesAboveTheGrooveDeviatesAndCutsTheShot)
 {
 	auto bars = grooveBars();
-	topsAttacksIn (bars, 21, 22, 2.9);   // 8ths, then 16ths -- not half as many again: no fill of its own
+	topsAttacksIn (bars, 21, 22, 4.0);   // 8ths, then 16ths: twice the groove's hits, rising into the landing
 	const auto kept = holdTheGroove ({ shotOf (topsStem, 80.0, Shape::scat, 4.0) }, bars, bpm, { { 20, 22 } });
 	ASSERT_EQ (1u, kept.size());
 	EXPECT_EQ (2.0, kept[0].bars);
 	EXPECT_EQ (std::optional { N::eighth }, kept[0].speed) << "four 8th beats, four 16th beats: the lower middle";
+}
+
+// Ellen Allien bars 141-148: the hats play 2 to 4 attacks a beat; the analysis heard rolls in bars at 3 a beat, under
+// half as many again as the bars before. That is the groove's jitter, not a roll.
+TEST (Percussion, AHeardRollInAJitteringGrooveIsNoRoll)
+{
+	auto bars = grooveBars();
+	for (int beat = 0; beat < barCount * beatsPerBar; ++beat)
+		bars.onsetsPerBeat[topsStem][(size_t) beat] = 2.0 + beat % 3;   // 2, 3, 4, 2, ...: a mean of 3
+	topsAttacksIn (bars, 21, 22, 4.0);
+	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 80.0, Shape::scat, 4.0) }, bars, bpm, { { 20, 22 } }).empty());
+}
+
+TEST (Percussion, ADenserBarThatThinsOutIsNoRoll)
+{
+	auto bars = grooveBars();
+	topsAttacksIn (bars, 15, 16, 4.0);
+	bars.onsetsPerBeat[topsStem][(size_t) (15 * beatsPerBar + 2)] = 1.0;
+	bars.onsetsPerBeat[topsStem][(size_t) (15 * beatsPerBar + 3)] = 1.0;   // 16ths, then quarters: it falls into the landing
+	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 60.0, Shape::scat, 1.0) }, bars, bpm).empty());
+}
+
+TEST (Percussion, ARollWhoseHighBandFallsIsNoRoll)
+{
+	auto bars = grooveBars();
+	topsAttacksIn (bars, 15, 16, 4.0);
+	bars.flux[15] = 0.5;   // the mix's high band falls into it
+	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 60.0, Shape::scat, 1.0) }, bars, bpm).empty());
+}
+
+// Acud bar 64: a dropped hit (a floor gap) moved the tops as a SCAT; the maintainer: it makes no sense and sounds bad.
+TEST (Percussion, ADroppedHitIsNoRoll)
+{
+	auto bars = grooveBars();
+	bars.beatLevel[floorStem][100] = loud - 40.0;
+	bars.beatLevel[floorStem][101] = loud - 40.0;
+	ASSERT_EQ (1u, findGaps (bars).size()) << "the floor drops two beats in bar 25";
+	EXPECT_TRUE (holdTheGroove ({ shotOf (topsStem, 100.0, Shape::scat, 1.0) }, bars, bpm).empty());
 }
 
 TEST (Percussion, AHeardRollTheBarsDoNotConfirmMovesNothing)
@@ -156,13 +195,13 @@ TEST (Percussion, WithoutAttacksOnlyFillsAndHeardRollsMoveAndTheSpeedStays)
 	EXPECT_EQ (80.0, kept[1].beat) << "without attacks a heard roll is taken as heard";
 }
 
-TEST (Percussion, TheDeviationsAreTheFillsAndConfirmedRollsInOrder)
+TEST (Percussion, TheDeviationsAreTheRollsInOrderAFluxSpikeAloneIsNone)
 {
 	auto bars = grooveBars();
 	topsAttacksIn (bars, 30, 31, 8.0);
-	topsAttacksIn (bars, 21, 22, 2.9);
 	bars.flux[(size_t) fillPhraseBars - 1] = 3.0;
-	const std::vector<std::pair<int, int>> expected { { 7, 8 }, { 20, 22 }, { 30, 31 } };
+	topsAttacksIn (bars, 21, 22, 4.0);
+	const std::vector<std::pair<int, int>> expected { { 20, 22 }, { 30, 31 } };
 	EXPECT_EQ (expected, topsDeviations (bars, bpm, { { 20, 22 } }));
 	EXPECT_EQ (nullptr, at (holdTheGroove ({ shotOf (topsStem, 100.0, Shape::scat, 1.0) }, bars, bpm), topsStem, 100.0));
 }

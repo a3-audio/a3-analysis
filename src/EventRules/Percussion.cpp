@@ -63,22 +63,60 @@ namespace eventrules
 			return result;
 		}
 
-		// A roll something else heard, as the bars see it: a bar in it denser than before, or the levels rising across
-		// it. Without attacks the bars cannot say: taken as heard.
-		bool confirmed (const Bars& bars, std::pair<int, int> span)
+		bool pulses (const Bars& bars, int bar)
+		{
+			std::array<double, beatsPerBar> attacks {};
+			for (int beat = 0; beat < beatsPerBar; ++beat)
+			{
+				const auto index = (size_t) (bar * beatsPerBar + beat);
+				attacks[(size_t) beat] = index < bars.onsetsPerBeat[topsStem].size() ? bars.onsetsPerBeat[topsStem][index] : 0.0;
+			}
+			std::sort (attacks.begin(), attacks.end());
+			return attacks[1] >= rollPulseMinAttacksPerBeat;
+		}
+
+		// The groove before `bar`: the median attacks per beat of the fillContextBars pulsing bars before it, sought
+		// rollContextLookbackBars back (a break of silent drums between is skipped). None found: 0.
+		double grooveBefore (const Bars& bars, int bar)
+		{
+			std::vector<double> before;
+			for (int b = bar - 1; b >= 0 && b >= bar - rollContextLookbackBars && (int) before.size() < fillContextBars; --b)
+				if (pulses (bars, b))
+					before.push_back (meanAttacks (bars, b));
+			if (before.empty())
+				return 0.0;
+			std::sort (before.begin(), before.end());
+			return (before[(before.size() - 1) / 2] + before[before.size() / 2]) / 2.0;
+		}
+
+		double meanAttacksOver (const Bars& bars, int fromBeat, int toBeat)
+		{
+			const auto& attacks = bars.onsetsPerBeat[topsStem];
+			double sum = 0.0;
+			for (int beat = fromBeat; beat < toBeat; ++beat)
+				sum += beat < (int) attacks.size() ? attacks[(size_t) beat] : 0.0;
+			return toBeat > fromBeat ? sum / (toBeat - fromBeat) : 0.0;
+		}
+
+		// The roll's signature (RuleConstants.h, "v5 rolls, round 2"): denser than the groove before it, rising into
+		// its landing, the high band not falling. Without attacks the bars cannot say: taken as it is.
+		bool carriesARoll (const Bars& bars, std::pair<int, int> span)
 		{
 			if (! bars.hasOnsets())
 				return true;
 			const int start = std::max (0, span.first), end = std::min (span.second, bars.count());
-			for (int bar = start; bar < end; ++bar)
-				if (denserThanBefore (bars, bar))
-					return true;
-			if (end - start < 2)
+			if (end <= start)
 				return false;
-			for (int bar = start; bar + 1 < end; ++bar)
-				if (barRollLevel (bars, bar) > barRollLevel (bars, bar + 1))
-					return false;
-			return barRollLevel (bars, end - 1) > barRollLevel (bars, start);
+			double densest = 0.0;
+			for (int bar = start; bar < end; ++bar)
+				densest = std::max (densest, meanAttacks (bars, bar));
+			const double groove = grooveBefore (bars, start);
+			const bool denser = groove >= fillContextMinAttacksPerBeat && densest >= fillMinAttacksPerBeat
+				&& densest >= fillDensityRatio * groove;
+			const int middle = (start + end) * beatsPerBar / 2;
+			const bool rises = meanAttacksOver (bars, middle, end * beatsPerBar) >= meanAttacksOver (bars, start * beatsPerBar, middle);
+			const bool brightens = start == 0 || bars.flux[(size_t) (end - 1)] >= bars.flux[(size_t) (start - 1)];
+			return denser && rises && brightens;
 		}
 
 		BarSpans joined (BarSpans spans)
@@ -136,10 +174,7 @@ namespace eventrules
 
 	BarSpans topsDeviations (const Bars& bars, double bpm, const BarSpans& heardRolls)
 	{
-		BarSpans spans;
-		for (const auto& roll : heardRolls)
-			if (confirmed (bars, roll))
-				spans.push_back (roll);
+		BarSpans spans (heardRolls);
 		const auto found = findAllPassages (bars);
 		const auto gaps = findGaps (bars);
 		for (const auto& fill : findFills (bars))
@@ -153,6 +188,8 @@ namespace eventrules
 			for (const auto& roll : findRolls (bars, found, gaps, bpm))
 				spans.push_back ({ roll.start, roll.end });
 		}
+		spans.erase (std::remove_if (spans.begin(), spans.end(), [&bars] (const auto& span) { return ! carriesARoll (bars, span); }),
+					 spans.end());
 		return joined (std::move (spans));
 	}
 

@@ -109,4 +109,11 @@ namespace eventrules
 
 	// v5 variety (2026-12-21, Variety.h): no stem moves the same way more than this many times in a row.
 	constexpr int varietyMaxRepeats = 3;
+
+	// v5 rolls, round 2 (2026-12-21, Percussion.h): only a genuine roll moves the drums. A span of bars carries the
+	// roll's signature when its densest bar plays fillDensityRatio times the attacks of the pulsing bars before it, its
+	// second half plays at least as many attacks per beat as its first (it rises into the landing) and the mix's
+	// high-band flux in its last bar does not fall below the bar before it.
+	constexpr int rollContextLookbackBars = 32;          // the pulsing bars before a roll are sought this far back
+	constexpr double rollPulseMinAttacksPerBeat = 1.0;   // a bar pulses when three of its four beats carry an attack
 }

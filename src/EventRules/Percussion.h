@@ -20,10 +20,13 @@
 //     jitter read as 14 to 19 "fills" a track (five reference sets, 2026-12-21); against the bars before it, 1 to 7,
 //   - it is a fill bar (findFills: a flux spike on a phrase's last bar),
 //   - it is in a roll (findRolls) or holds a floor gap (findGaps: a dropped hit that is no repeating pattern),
-//   - or it is in a roll something else heard (the analysis' rolls) and the bars confirm it: a bar in it denser than
-//     before, or the levels rising across it. Unconfirmed, a heard roll moves nothing: on the reference sets the
-//     analysis heard 43 rolls in one track's steady 16th hats, 10 of them confirmed (2026-12-21). Without attacks
-//     measured a heard roll is taken as heard.
+//   - or it is in a roll something else heard (the analysis' rolls).
+// Since round 2 (2026-12-21, the maintainer: "only rolls of the snare may scatter or cross, the standard snare stays
+// steady") every such span moves the drums only where the bars carry a roll's signature: its densest bar plays
+// fillDensityRatio times the attacks of the pulsing bars before it, it rises into its landing (its second half at
+// least as dense as its first) and the mix's high band does not fall into it. A flux spike on the groove's own hits,
+// a dropped hit and the jitter of a 16th hat pattern are no roll. On the reference sets the analysis heard 43 rolls
+// in one track's steady 16th hats; none carries the signature. Without attacks measured a span is taken as found.
 // A regular snare is recognised only as "not denser than the bars before": the data has no kick or snare of its own, so a
 // fill played at the groove's density, or a snare moved to another beat, reads as groove. Pure, like the rest.
 namespace eventrules
