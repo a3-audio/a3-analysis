@@ -475,7 +475,11 @@ namespace
 	// Beats tracked on the summed stems can lock onto the off-beat, where the
 	// hats are -- they fill more of the spectrum than the kick. In four to
 	// the floor the kick is on the beat, so the grid moves half a beat when
-	// the drums' low end hits harder between its beats than on them.
+	// the drums' low end hits harder between its beats than on them -- after
+	// every beat of the bar, as a kick on every beat does. A breakbeat's kick
+	// falls between the beats too (the and of two, the and of three) but not
+	// after all four: summed over the bar it outweighed the one and moved
+	// right beats onto the off-beat.
 	bool kickIsBetweenTheBeats (const Measured& measured, const Grid& grid)
 	{
 		if (! measured.present[BarPhase::drums])
@@ -486,10 +490,16 @@ namespace
 		halves.count = grid.count * 2;
 		const auto lowOnsets = onGrid (measured.frames[BarPhase::drums], halves).onset[low];
 
-		double onBeats = 0.0, between = 0.0;
+		PerBeatOfBar onBeats {}, between {};
 		for (size_t k = 0; k < lowOnsets.size(); ++k)
-			(k % 2 == 0 ? onBeats : between) += lowOnsets[k];
-		return between > onBeats;
+		{
+			const auto beatOfBar = (k / 2) % (size_t) beatsPerBar;
+			(k % 2 == 0 ? onBeats : between)[beatOfBar] += lowOnsets[k];
+		}
+		for (size_t b = 0; b < onBeats.size(); ++b)
+			if (between[b] <= onBeats[b])
+				return false;
+		return true;
 	}
 
 	Grid gridFor (double bpm, double beatPhase, double seconds)

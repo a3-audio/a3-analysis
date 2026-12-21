@@ -258,3 +258,32 @@ TEST (BarPhase, ACachedGridOnTheKickKeepsItsBeats)
 	const auto found = BarPhase::foundAgain (fourToTheFloor(), bpm, firstGridBeat);
 	EXPECT_NEAR (found, firstDownbeat, 1e-6);
 }
+
+namespace
+{
+	// A breakbeat: the kick on the one, the and of two and the and of three, the snare on two and four.
+	// Two of its three kicks fall between the beats, on every bar.
+	Stems breakbeat()
+	{
+		auto drums = silence();
+		for (int bar = -1; bar < numBars; ++bar)
+		{
+			for (const auto at : { 0.0, 1.5, 2.5 })
+				if (barStart (bar) + at * beat >= 0.0)
+					addKick (drums, barStart (bar) + at * beat);
+			for (const auto at : { 1, 3 })
+				if (beatTime (bar, at) >= 0.0)
+					addNoise (drums, beatTime (bar, at), 0.2, 0.9, 0.08, (unsigned) (bar * 4 + at + 100));
+		}
+		return stemsOf (std::move (drums), {}, {});
+	}
+}
+
+TEST (BarPhase, ABreakbeatsKicksBetweenTheBeatsKeepItsBeats)
+{
+	// Only four to the floor puts the kick between every pair of beats when the beats are on the hats.
+	const auto result = BarPhase::find (breakbeat(), bpm, firstGridBeat, BarPhase::Beats::ontoTheKick);
+	EXPECT_FALSE (result.movedHalfABeat);
+	const auto beatsFromGrid = (result.firstDownbeat - firstGridBeat) / beat;
+	EXPECT_NEAR (beatsFromGrid, std::round (beatsFromGrid), 1e-9) << "the beats stay where they were";
+}
