@@ -101,6 +101,7 @@ namespace eventrules
 	constexpr double runPhraseFloorAttacks = 0.5;        // (the usual counted as at least this: a held line has none)
 	constexpr double runOrbitBars = 0.5;                 // the run's ORBIT: half a bar...
 	constexpr a3t::NoteValue runOrbitLap = a3t::NoteValue::oneBar;   // ...at a lap a bar: half a lap, to the far side
+	constexpr double phraseHopBars = 1.0;                // a held phrase hops to its next place every bar (round 2)
 
 	// v5 directions (2026-12-21, Directions.h): seeds are re-picked until the places follow the music.
 	constexpr double hitClearanceDegrees = 45.0;         // a tops shot's first hit lies this far from home and from the last hit before it
@@ -129,4 +130,5 @@ namespace eventrules
 	constexpr int leadInBars = 1;                        // the tops' lead-in ORBIT: one bar into a voice's entry...
 	constexpr int leadInGapBeats = 4;                    // ...where the floor drops a hit this close to the entry...
 	constexpr int leadInPauseBeats = 4;                  // ...after the voice paused at least a bar
+
 }

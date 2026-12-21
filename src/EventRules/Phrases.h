@@ -41,7 +41,8 @@ namespace eventrules
 	// to phraseMaxBeats long (longer is a held part: a pad, a drone, a riff that never rests). Without beat levels none.
 	std::vector<Phrase> findPhrases (const Bars&, int stem);
 
-	// Per phrase, on `stem`: a held CROSS from its first beat, the shortest event length that covers it and its return
+	// Per phrase, on `stem`: a held CROSS from its first beat, hopping to its next place every phraseHopBars (round 2: a
+	// place held longer went stale), the shortest event length that covers it and its return
 	// beat inside its pause, else the longest that ends in the pause; a phrase with a run (on runOrbitStems) holds
 	// until the run and then ORBITs for runOrbitBars at runOrbitLap. Seeds are 0: the caller names them.
 	std::vector<Shot> phraseShots (const std::vector<Phrase>&, int stem);

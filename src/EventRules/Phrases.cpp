@@ -56,7 +56,7 @@ namespace eventrules
 		Shot held (int stem, int beat, double bars)
 		{
 			Shot s { stem, (double) beat, Shape::ping, bars, false };
-			s.speed = cyclesIn (bars, 1.0);
+			s.speed = cyclesIn (std::min (bars, phraseHopBars), 1.0);
 			return s;
 		}
 

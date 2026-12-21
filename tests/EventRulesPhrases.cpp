@@ -121,7 +121,20 @@ TEST (PhraseShots, APhraseIsOnePlaceHeldUntilThePauseTakesItHome)
 	EXPECT_EQ (8.0, shots[0].beat);
 	EXPECT_EQ (Shape::ping, shots[0].shape);
 	EXPECT_EQ (2.0, shots[0].bars);
-	EXPECT_EQ (std::optional { N::twoBars }, shots[0].speed) << "one hit held for the whole shot: a place, not a jump";
+	EXPECT_EQ (std::optional { N::oneBar }, shots[0].speed) << "a place a bar, the next bar another (round 2)";
+}
+
+// Art Of Trance, music: a CROSS held over a pad "can be a good effect if after 4 beats it jumps to the next position"
+// (the maintainer, 2026-12-21): a phrase's place holds a bar, then the CROSS hops on; a shorter one holds throughout.
+TEST (PhraseShots, AHeldPhraseHopsToTheNextPlaceEveryBar)
+{
+	const auto shots = phraseShots ({ { 8, 16, 4, false }, { 40, 42, 2, false } }, music);
+	ASSERT_EQ (2u, shots.size());
+	EXPECT_EQ (2.0, shots[0].bars);
+	EXPECT_EQ (std::optional { N::oneBar }, shots[0].speed);
+	EXPECT_EQ (1.0, shots[1].bars) << "2 beats and a 2-beat pause: 1 bar";
+	EXPECT_EQ (std::optional { N::oneBar }, shots[1].speed);
+	EXPECT_EQ (std::optional { N::half }, phraseShots ({ { 40, 41, 1, false } }, music).at (0).speed) << "half a bar: one hit";
 }
 
 TEST (PhraseShots, WithoutRoomForTheReturnBeatThePlaceIsTheLongestThatFits)
