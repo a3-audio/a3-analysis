@@ -122,6 +122,8 @@ add_library(a3-analysis STATIC
     src/EventScheduler.cpp
     src/FileLock.cpp
     src/GridEdit.cpp
+    src/KeyDetector.cpp
+    src/KeyFinderDetector.cpp
     src/LibraryGrids.cpp
     src/LibraryPath.cpp
     src/MotionLite.cpp
@@ -144,6 +146,27 @@ add_library(a3-analysis STATIC
     src/TempoAnalysis.cpp
     src/TrackEvents.cpp)
 target_include_directories(a3-analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+# libKeyFinder (GPL-3.0, github.com/mixxxdj/libkeyfinder, needs FFTW) finds the musical key of a track. Not in Debian,
+# so it is found where it is installed (keyfinder/keyfinder.h and the library, or pkg-config keyfinder); AUTO turns
+# the key detector on when found, ON makes its absence an error, OFF leaves it out (KeyDetector.h's factory then
+# returns null and the key step is skipped).
+set(A3_ANALYSIS_KEYFINDER AUTO CACHE STRING "libKeyFinder key detection: AUTO, ON or OFF")
+set_property(CACHE A3_ANALYSIS_KEYFINDER PROPERTY STRINGS AUTO ON OFF)
+if(NOT A3_ANALYSIS_KEYFINDER STREQUAL "OFF")
+    find_path(A3_KEYFINDER_INCLUDE_DIR keyfinder/keyfinder.h)
+    find_library(A3_KEYFINDER_LIBRARY NAMES keyfinder)
+    if(A3_KEYFINDER_INCLUDE_DIR AND A3_KEYFINDER_LIBRARY)
+        message(STATUS "a3-analysis: key detection with libKeyFinder (${A3_KEYFINDER_LIBRARY})")
+        target_compile_definitions(a3-analysis PUBLIC A3_ANALYSIS_HAS_KEYFINDER=1)
+        target_include_directories(a3-analysis PUBLIC ${A3_KEYFINDER_INCLUDE_DIR})
+        target_link_libraries(a3-analysis PUBLIC ${A3_KEYFINDER_LIBRARY})
+    elseif(A3_ANALYSIS_KEYFINDER STREQUAL "ON")
+        message(FATAL_ERROR "A3_ANALYSIS_KEYFINDER=ON but libKeyFinder (keyfinder/keyfinder.h, libkeyfinder) was not found")
+    else()
+        message(STATUS "a3-analysis: libKeyFinder not found, key detection left out")
+    endif()
+endif()
 target_link_libraries(a3-analysis PUBLIC ${a3_analysis_juce} a3t-read ${a3_analysis_laws}
     PkgConfig::A3_ANALYSIS_LIBAV)
 # Round as x86-64 does on every machine (GCC on aarch64 fuses a*b+c by default): the tempo, bar and
