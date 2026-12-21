@@ -147,22 +147,57 @@ add_library(a3-analysis STATIC
     src/TrackEvents.cpp)
 target_include_directories(a3-analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-# libKeyFinder (GPL-3.0, github.com/mixxxdj/libkeyfinder, needs FFTW) finds the musical key of a track. Not in Debian,
-# so it is found where it is installed (keyfinder/keyfinder.h and the library, or pkg-config keyfinder); AUTO turns
-# the key detector on when found, ON makes its absence an error, OFF leaves it out (KeyDetector.h's factory then
-# returns null and the key step is skipped).
+# libKeyFinder (GPL-3.0, github.com/mixxxdj/libkeyfinder, needs FFTW) finds the musical key of a track. It is the
+# submodule third_party/libkeyfinder, built here as a STATIC library, so no program needs a libkeyfinder at run
+# time. Without the submodule it is looked for where it is installed (keyfinder/keyfinder.h and the library).
+# AUTO turns the key detector on when either is there, ON makes their absence an error, OFF leaves it out
+# (KeyDetector.h's factory then returns null and the key step is skipped).
 set(A3_ANALYSIS_KEYFINDER AUTO CACHE STRING "libKeyFinder key detection: AUTO, ON or OFF")
 set_property(CACHE A3_ANALYSIS_KEYFINDER PROPERTY STRINGS AUTO ON OFF)
+set(A3_ANALYSIS_KEYFINDER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libkeyfinder)
+
+# A function, so the settings below reach libkeyfinder's CMakeLists and nothing else of the project.
+function(a3_analysis_add_keyfinder)
+    set(BUILD_SHARED_LIBS OFF)
+    set(BUILD_TESTING OFF)
+    # libkeyfinder asks for CMake 3.5, whose policies would let its include(CTest) switch the tests back on
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+    # FFTW as a static archive when Debian's -dev package ships one: the programs then need no libfftw3 at run time
+    find_library(A3_ANALYSIS_FFTW3_STATIC NAMES libfftw3.a)
+    if(A3_ANALYSIS_FFTW3_STATIC)
+        set(FFTW3_LIBRARY ${A3_ANALYSIS_FFTW3_STATIC} CACHE FILEPATH "FFTW3 library" FORCE)
+    endif()
+    add_subdirectory(${A3_ANALYSIS_KEYFINDER_DIR} libkeyfinder EXCLUDE_FROM_ALL)
+    set_target_properties(keyfinder PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    # The glue includes <keyfinder/keyfinder.h>, as an installed libkeyfinder offers it; the submodule's
+    # headers sit in src/, so a link named keyfinder in the build tree gives the same path.
+    set(include_root ${CMAKE_CURRENT_BINARY_DIR}/keyfinder-include)
+    file(MAKE_DIRECTORY ${include_root})
+    file(CREATE_LINK ${A3_ANALYSIS_KEYFINDER_DIR}/src ${include_root}/keyfinder SYMBOLIC)
+    set(a3_keyfinder_include ${include_root} PARENT_SCOPE)
+endfunction()
+
 if(NOT A3_ANALYSIS_KEYFINDER STREQUAL "OFF")
-    find_path(A3_KEYFINDER_INCLUDE_DIR keyfinder/keyfinder.h)
-    find_library(A3_KEYFINDER_LIBRARY NAMES keyfinder)
-    if(A3_KEYFINDER_INCLUDE_DIR AND A3_KEYFINDER_LIBRARY)
-        message(STATUS "a3-analysis: key detection with libKeyFinder (${A3_KEYFINDER_LIBRARY})")
+    if(TARGET keyfinder)
+        set(a3_keyfinder_target keyfinder)
+    elseif(EXISTS ${A3_ANALYSIS_KEYFINDER_DIR}/CMakeLists.txt)
+        a3_analysis_add_keyfinder()
+        target_include_directories(a3-analysis PUBLIC ${a3_keyfinder_include})
+        set(a3_keyfinder_target keyfinder)
+    else()
+        find_path(A3_KEYFINDER_INCLUDE_DIR keyfinder/keyfinder.h)
+        find_library(A3_KEYFINDER_LIBRARY NAMES keyfinder)
+        if(A3_KEYFINDER_INCLUDE_DIR AND A3_KEYFINDER_LIBRARY)
+            target_include_directories(a3-analysis PUBLIC ${A3_KEYFINDER_INCLUDE_DIR})
+            set(a3_keyfinder_target ${A3_KEYFINDER_LIBRARY})
+        endif()
+    endif()
+    if(a3_keyfinder_target)
+        message(STATUS "a3-analysis: key detection with libKeyFinder (${a3_keyfinder_target})")
         target_compile_definitions(a3-analysis PUBLIC A3_ANALYSIS_HAS_KEYFINDER=1)
-        target_include_directories(a3-analysis PUBLIC ${A3_KEYFINDER_INCLUDE_DIR})
-        target_link_libraries(a3-analysis PUBLIC ${A3_KEYFINDER_LIBRARY})
+        target_link_libraries(a3-analysis PUBLIC ${a3_keyfinder_target})
     elseif(A3_ANALYSIS_KEYFINDER STREQUAL "ON")
-        message(FATAL_ERROR "A3_ANALYSIS_KEYFINDER=ON but libKeyFinder (keyfinder/keyfinder.h, libkeyfinder) was not found")
+        message(FATAL_ERROR "A3_ANALYSIS_KEYFINDER=ON but libKeyFinder is neither the submodule third_party/libkeyfinder (git submodule update --init third_party/libkeyfinder) nor installed (keyfinder/keyfinder.h, libkeyfinder)")
     else()
         message(STATUS "a3-analysis: libKeyFinder not found, key detection left out")
     endif()

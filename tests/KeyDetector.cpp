@@ -141,7 +141,7 @@ TEST(LibKeyFinder, FindsAMinorInAnAMinorProgression)
 {
     const auto detector = keydetect::makeLibKeyFinderDetector();
     if (!detector)
-        GTEST_SKIP() << "libKeyFinder is not built in (keyfinder/keyfinder.h not found at configure time)";
+        GTEST_SKIP() << "libKeyFinder is not built in (A3_ANALYSIS_KEYFINDER=OFF, or no submodule and no installed library)";
     const auto audio = progression({{220.0, 261.63, 329.63}, {146.83, 220.0, 293.66}, {220.0, 261.63, 329.63},
                                     {164.81, 207.65, 246.94}},
                                    2.0, 4);
@@ -155,7 +155,7 @@ TEST(LibKeyFinder, FindsCMajorInACMajorProgression)
 {
     const auto detector = keydetect::makeLibKeyFinderDetector();
     if (!detector)
-        GTEST_SKIP() << "libKeyFinder is not built in (keyfinder/keyfinder.h not found at configure time)";
+        GTEST_SKIP() << "libKeyFinder is not built in (A3_ANALYSIS_KEYFINDER=OFF, or no submodule and no installed library)";
     const auto audio = progression({{130.81, 164.81, 196.0}, {174.61, 220.0, 261.63}, {196.0, 246.94, 293.66},
                                     {130.81, 164.81, 196.0}},
                                    2.0, 4);
@@ -169,6 +169,6 @@ TEST(LibKeyFinder, SilenceIsNoKeyThroughTheRealDetectorToo)
 {
     const auto detector = keydetect::makeLibKeyFinderDetector();
     if (!detector)
-        GTEST_SKIP() << "libKeyFinder is not built in (keyfinder/keyfinder.h not found at configure time)";
+        GTEST_SKIP() << "libKeyFinder is not built in (A3_ANALYSIS_KEYFINDER=OFF, or no submodule and no installed library)";
     EXPECT_FALSE(detector->detect(std::vector<float>((size_t)(30.0 * rate), 0.0f), rate).has_value());
 }

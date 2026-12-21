@@ -10,7 +10,8 @@
 // clear. A measured confidence would need its chromagram; not built.)
 //
 // libKeyFinder (GPL-3.0, github.com/mixxxdj/libkeyfinder) is optional at build time: the CMake option
-// A3_ANALYSIS_KEYFINDER (AUTO: ON when keyfinder/keyfinder.h and the library are found). Without it
+// A3_ANALYSIS_KEYFINDER (AUTO: ON when the submodule third_party/libkeyfinder, built statically, or an installed
+// libkeyfinder is there). Without it
 // makeLibKeyFinderDetector() returns null and the callers skip the step.
 #pragma once
 
