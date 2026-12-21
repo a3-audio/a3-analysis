@@ -30,6 +30,7 @@ add_executable(a3-analysis-tests
     EventRulesPassages.cpp
     EventRulesPercussion.cpp
     EventRulesPhrases.cpp
+    EventRulesPlaces.cpp
     EventRulesPrepare.cpp
     EventRulesRolls.cpp
     EventRulesRules.cpp
@@ -149,6 +150,7 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/Directions.h ${PROJECT_SOURCE_DIR}/src/EventRules/Directions.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Percussion.h ${PROJECT_SOURCE_DIR}/src/EventRules/Percussion.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Phrases.h ${PROJECT_SOURCE_DIR}/src/EventRules/Phrases.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Places.h ${PROJECT_SOURCE_DIR}/src/EventRules/Places.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/RuleConstants.h
             ${PROJECT_SOURCE_DIR}/src/EventRules/Heights.h ${PROJECT_SOURCE_DIR}/src/EventRules/Heights.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Rolls.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rolls.cpp

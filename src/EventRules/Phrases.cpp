@@ -18,16 +18,12 @@ namespace eventrules
 
 		std::vector<bool> soundingBeats (const std::vector<double>& levels)
 		{
-			std::vector<double> heard;
-			for (const double level : levels)
-				if (level >= stemSilentBelowDb)
-					heard.push_back (level);
-			if (heard.empty())
+			const auto threshold = soundingThreshold (levels);
+			if (! threshold)
 				return std::vector<bool> (levels.size(), false);
-			const double threshold = std::max (stemSilentBelowDb, percentile (heard, phraseReferencePercentile) - phrasePauseBelowReferenceDb);
 			std::vector<bool> sounding;
 			for (const double level : levels)
-				sounding.push_back (level >= threshold);
+				sounding.push_back (level >= *threshold);
 			return sounding;
 		}
 
@@ -64,18 +60,29 @@ namespace eventrules
 			return s;
 		}
 
-		// The shortest length covering `cover` beats within `room`, else the longest within it.
-		std::optional<double> holdLength (int cover, int room)
-		{
-			for (const double bars : holdBars)
-				if (bars * beatsPerBar >= cover && bars * beatsPerBar <= room)
-					return bars;
-			std::optional<double> longest;
-			for (const double bars : holdBars)
-				if (bars * beatsPerBar <= room)
-					longest = bars;
-			return longest;
-		}
+	}
+
+	std::optional<double> soundingThreshold (const std::vector<double>& levels)
+	{
+		std::vector<double> heard;
+		for (const double level : levels)
+			if (level >= stemSilentBelowDb)
+				heard.push_back (level);
+		if (heard.empty())
+			return std::nullopt;
+		return std::max (stemSilentBelowDb, percentile (heard, phraseReferencePercentile) - phrasePauseBelowReferenceDb);
+	}
+
+	std::optional<double> holdLength (int cover, int room)
+	{
+		for (const double bars : holdBars)
+			if (bars * beatsPerBar >= cover && bars * beatsPerBar <= room)
+				return bars;
+		std::optional<double> longest;
+		for (const double bars : holdBars)
+			if (bars * beatsPerBar <= room)
+				longest = bars;
+		return longest;
 	}
 
 	std::vector<Phrase> findPhrases (const Bars& bars, int stem)

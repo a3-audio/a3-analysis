@@ -118,4 +118,15 @@ namespace eventrules
 	constexpr int rollContextLookbackBars = 32;          // the pulsing bars before a roll are sought this far back
 	constexpr double rollPulseMinAttacksPerBeat = 1.0;   // a bar pulses when three of its four beats carry an attack
 
+	// v5 places, round 2 (2026-12-21, Places.h): a stem holds a direction (a position and a STEADY shot).
+	constexpr int voiceAttackLookbackBeats = 16;         // a voice's place starts on its first attack, sought this far back...
+	constexpr double voiceAttackBelowPhraseDb = 20.0;    // ...over beats at most this far under the phrase's own level
+	constexpr int sparsePlaceBars = 2;                   // the drums' sparse hits in a breakdown: a place every 2 bars
+	constexpr double placeJitterDegrees = 30.0;          // a place lies this close to its sector's middle
+	constexpr double placeMaxElevationDegrees = 45.0;    // ...between the horizon and this height...
+	constexpr double placeHeightStepDegrees = 15.0;      // ...at least this far from the height before
+	constexpr int placeMaxSameInARow = 2;                // the tops' places: no more ORBITs, or held places, in a row
+	constexpr int leadInBars = 1;                        // the tops' lead-in ORBIT: one bar into a voice's entry...
+	constexpr int leadInGapBeats = 4;                    // ...where the floor drops a hit this close to the entry...
+	constexpr int leadInPauseBeats = 4;                  // ...after the voice paused at least a bar
 }

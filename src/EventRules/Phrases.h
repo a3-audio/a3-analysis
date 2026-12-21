@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "Bars.h"
@@ -28,6 +29,12 @@ namespace eventrules
 			return start == o.start && end == o.end && pauseAfter == o.pauseAfter && runAtEnd == o.runAtEnd;
 		}
 	};
+
+	// The level a beat of the stem sounds at in a phrase: its heard beats' phraseReferencePercentile less
+	// phrasePauseBelowReferenceDb, not below stemSilentBelowDb. Nothing heard: none.
+	std::optional<double> soundingThreshold (const std::vector<double>& beatLevels);
+	// The shortest held length in bars (1/2 to 8) covering `cover` beats within `room`, else the longest within it.
+	std::optional<double> holdLength (int cover, int room);
 
 	// The stem's phrases in time order: its sound (a beat at or above its own level's phraseReferencePercentile less
 	// phrasePauseBelowReferenceDb, and above stemSilentBelowDb) with pauses under phrasePauseBeats bridged, phraseMinBeats
