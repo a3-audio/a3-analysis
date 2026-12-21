@@ -15,7 +15,8 @@ namespace eventrules
 		Shot entry { musicStem, beat, index % 2 == 0 ? Shape::ping : Shape::scat, dropEntryBars, false };
 		if (bars.hasOnsets())
 			entry.speed = hitNoteValue (hitLevel (bars, beat, beat + dropEntryBars * beatsPerBar, musicStem));
-		entry.height = dropSwell (dropEntryBars);
+		if (entry.shape == Shape::ping)
+			entry.height = dropSwell (dropEntryBars);
 		return entry;
 	}
 }

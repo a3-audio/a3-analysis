@@ -56,6 +56,7 @@ TEST (Drops, TheDropsTakeTurnsCrossThenScat)
 	const auto bars = barsWithMusicAttacks (4.0);
 	EXPECT_EQ (dropEntry (bars, 8, 0).shape, Shape::ping);
 	EXPECT_EQ (dropEntry (bars, 16, 1).shape, Shape::scat);
+	EXPECT_EQ (dropEntry (bars, 16, 1).height, Height {}) << "a SCAT keeps its own random heights";
 	EXPECT_EQ (dropEntry (bars, 24, 2).shape, Shape::ping);
 }
 
