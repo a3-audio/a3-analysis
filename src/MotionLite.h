@@ -86,8 +86,10 @@ namespace motionlite
 							 const ElevationMod& elev = {});
 
 	// Rises and falls by one per beat at both ends, capped at 1; a shot shorter
-	// than two beats ramps over half its length each way.
-	float envelope (double t, double lengthBeats);
+	// than two beats ramps over half its length each way. A joined end does not ramp (round 3, 2026-12-21): a shot
+	// joined from the one before it starts at full 3D, one joining the next ends at full 3D, so a chain of shots on a
+	// stem is one movement and never falls to the bed at its seams.
+	float envelope (double t, double lengthBeats, bool joinedIn = false, bool joinsNext = false);
 
 	// One-shot lengths in bars: ¼, ½, 1, 2, 4, 8. Anything else reads as the default 4.
 	double validLength (double bars);
@@ -111,9 +113,12 @@ namespace motionlite
 		std::optional<a3t::NoteValue> speed() const { return speedValue; }
 		// Starts now with its own length, direction and tempo. Never toggles: it replaces the
 		// running shot (also of the same shape, also a returning one) and a pending press.
-		// Unset speed: defaultSpeed (shape).
+		// Unset speed: defaultSpeed (shape). `joinsNext`: the stem's next event starts where this one ends; it keeps its
+		// 3D up to its end, and the next, taking over from it, starts at full 3D. If the next never comes (a seek, EVENTS
+		// off) it goes home over a beat after its end, as a stopped pad does.
 		void startEvent (Shape, bool reversed, double lengthBars, std::uint64_t seed,
-						 std::optional<a3t::NoteValue> speed = std::nullopt, const ElevationMod& elev = {});
+						 std::optional<a3t::NoteValue> speed = std::nullopt, const ElevationMod& elev = {},
+						 bool joinsNext = false);
 		// The stem's height settings; a press uses them (an event brings its own).
 		void setElevation (const ElevationMod& newElev) { elevValue = newElev; }
 		const ElevationMod& elevation() const { return elevValue; }
@@ -137,6 +142,8 @@ namespace motionlite
 			double t = 0.0;
 			bool returning = false;
 			bool fromEvent = false;   // a stopped deck ends it
+			bool joinedIn = false;    // took over from a shot joining it: starts at full 3D
+			bool joinsNext = false;   // the stem's next event starts at its end: ends at full 3D
 			double returnT = 0.0;
 			spatial::Pose returnFrom;
 			float returnEnvelope = 0.0f;

@@ -9,6 +9,17 @@
 
 namespace stemevents
 {
+	bool joinedByNext (const Event& event, const Event* events, int count)
+	{
+		const double end = event.beat + motionlite::shotLengthBeats (event.lengthBars);
+		const auto* first = std::lower_bound (events, events + count, end - EventScheduler::startTolerance,
+											  [] (const Event& e, double beat) { return e.beat < beat; });
+		for (const auto* e = first; e != events + count && e->beat <= end + EventScheduler::startTolerance; ++e)
+			if (e->stem == event.stem && e->active)
+				return true;
+		return false;
+	}
+
 	namespace
 	{
 		bool forward (const motionlite::Clock& clock)

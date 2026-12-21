@@ -6,6 +6,7 @@
 
 #include <juce_events/juce_events.h>
 
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <memory>
@@ -685,4 +686,24 @@ TEST_F (DeckMotionPositions, NoGridMeansSettingsWidth)
 	motion.setWidths (*widthsOf ({ setwidth (0, 0.0, 30.0f) }));
 	advance (motionlite::Clock {});
 	EXPECT_TRUE (playsAt (motion, 0, 0.0f, 5.0f, 120.0f));
+}
+
+// Round 3 (2026-12-21): two shots chained on a stem -- the second on the beat the first ends -- are one movement:
+// the 3D never falls to the bed between them. A shot followed later, or on another stem, still fades out.
+TEST_F (DeckMotionEvents, ChainedShotsKeepTheThreeDUpAcrossTheirSeam)
+{
+	motion.setEvents ({ event (2, 8.0, Shape::orbit, 1.0), event (2, 12.0, Shape::orbit, 1.0), event (1, 16.0, Shape::orbit, 1.0) });
+	constexpr double step = 0.05;
+	advance (at (7.9));
+	float lowest = 1.0f, lastOfSecond = 1.0f;
+	for (double beat = 8.0; beat < 16.0; beat += step)
+	{
+		advance (at (beat), step * oneBeatAt120);
+		if (beat >= 9.5 && beat <= 15.0)   // past the first ramp (the shot starts a block late), before the last
+			lowest = std::min (lowest, played.envelope[2].load());
+		if (beat >= 15.9)
+			lastOfSecond = played.envelope[2].load();
+	}
+	EXPECT_GT (lowest, 0.999f) << "no dip at beat 12";
+	EXPECT_LT (lastOfSecond, 0.2f) << "the second is followed on another stem only: it fades";
 }

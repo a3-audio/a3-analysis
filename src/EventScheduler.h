@@ -22,6 +22,11 @@
 // exceptions.
 namespace stemevents
 {
+	// Round 3 (2026-12-21): `event` is joined by its stem's next one -- an active event of the stem starts where it ends
+	// (its shotLengthBeats on, within the scheduler's startTolerance), so the two play as one movement
+	// (StemMotion::startEvent's joinsNext). `events` sorted by beat. Allocation-free.
+	bool joinedByNext (const Event& event, const Event* events, int count);
+
 	class EventScheduler
 	{
 	public:
