@@ -155,4 +155,23 @@ namespace eventrules
 	constexpr int voiceChopMaxBeats = 3;                 // a snippet: a run of sound shorter than a bar
 	constexpr int voiceLeadBeats = 1;                    // a voice's place starts a beat ahead of it, where that beat is quiet
 	constexpr double voiceApartDegrees = 90.0;           // a voice's place lies at least this far from the one before
+
+	// Brightness drives the height (plan v6 step 3, 2026-12-21, Brightness.h): the server's spectral centroid per beat
+	// and stem. Only with curves; without them every rule above plays as it did.
+	constexpr int brightSmoothBeats = 16;                // the centroid averaged over 4 bars around the beat (log Hz,
+	                                                     // weighted by power): a 2-bar pattern's flicker is not a change
+	constexpr double brightLowPercentile = 0.05;         // the stem's own range: these percentiles of its audible beats
+	constexpr double brightHighPercentile = 0.95;        // ...are the horizon and the top below
+	constexpr double brightSweepMaxDegrees = 45;         // a sweep's height runs from the horizon (dark) to this (bright)
+	constexpr double brightWaveShare = 0.25;             // the sweeps' own height waves (sweepDepth*) shrink to a quarter:
+	                                                     // a modulation on top, no longer the driver
+	constexpr double brightRampMinDegrees = 2;           // a piece whose height changes less holds it (with that small wave)
+	constexpr double brightPieceMaxBars = 4;             // ...a piece that changes it ramps there in half a wave, at most
+	                                                     // 8 bars (the slowest rate), so a piece is at most 4 bars
+	constexpr int buildUpLookbackBars = 16;              // a build-up: before a drop, within this many bars...
+	constexpr int buildUpMinBars = 4;                    // ...at least this long...
+	constexpr double buildUpMinRiseOctaves = 0.5;        // ...the smoothed centroid climbs at least half an octave
+	constexpr double buildUpLiftDegrees = 30;            // it lifts the height by up to this on top, as far as it has climbed
+	constexpr double brightTopDegrees = 75;              // ...never above this; the drop brings it back
+	constexpr double placeBrightJitterDegrees = 10;      // a place lies at its brightness' height within this, by seed
 }

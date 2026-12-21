@@ -17,6 +17,14 @@ namespace eventrules
 		return false;
 	}
 
+	bool Bars::hasCentroids() const
+	{
+		for (const auto& stem : centroidPerBeat)
+			if (! stem.empty())
+				return true;
+		return false;
+	}
+
 	bool Bars::hasOnsets() const
 	{
 		for (const auto& stem : onsetsPerBeat)

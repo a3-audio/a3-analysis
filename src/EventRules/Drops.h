@@ -14,5 +14,7 @@ namespace eventrules
 {
 	// The entry of the `index`-th drop (from 0) starting on bar `dropBar`: on musicStem, dropEntryBars long, at the note
 	// value of the music's attacks over that length (Percussion.h's hit levels; without attacks the shape's own hop).
+	// With centroids (plan v6, Brightness.h) the CROSS swells from the height of the drop's brightness, so the drop
+	// brings the height back down from a build-up's lift.
 	Shot dropEntry (const Bars&, int dropBar, int index);
 }

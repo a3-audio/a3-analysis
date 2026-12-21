@@ -17,10 +17,14 @@ namespace eventrules
 		std::vector<double> flux;                         // [bar] onset proxy of the mix's high band
 		std::array<std::vector<double>, stems> beatLevel; // [stem][beat] dBFS; all empty: none (Python None)
 		std::array<std::vector<double>, stems> onsetsPerBeat; // [stem][beat] attacks (rules v4); all empty: none
+		// [stem][beat] spectral centroid in Hz, 0 where silent: the separation server's curves (plan v6), on the set's
+		// beats. All empty: none (an analysis without curves), and every rule plays as without them (Brightness.h).
+		std::array<std::vector<double>, stems> centroidPerBeat;
 
 		int count() const { return (int) flux.size(); }
 		bool hasBeats() const;
 		bool hasOnsets() const;
+		bool hasCentroids() const;
 		double totalLevel (int bar) const;
 		double totalBright (int bar) const;
 	};

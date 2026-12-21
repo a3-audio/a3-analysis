@@ -22,6 +22,7 @@ add_executable(a3-analysis-tests
     EventMarkers.cpp
     EventPublisher.cpp
     EventRulesBars.cpp
+    EventRulesBrightness.cpp
     EventRulesOnsets.cpp
     EventRulesDirections.cpp
     EventRulesDrops.cpp
@@ -148,6 +149,7 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/Constants.h
             ${PROJECT_SOURCE_DIR}/src/EventRules/Numeric.h ${PROJECT_SOURCE_DIR}/src/EventRules/Numeric.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Bars.h ${PROJECT_SOURCE_DIR}/src/EventRules/Bars.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Brightness.h ${PROJECT_SOURCE_DIR}/src/EventRules/Brightness.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.h ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.h ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Directions.h ${PROJECT_SOURCE_DIR}/src/EventRules/Directions.cpp

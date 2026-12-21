@@ -124,6 +124,7 @@ add_library(a3-analysis STATIC
     src/EventRules/Rules.cpp
     src/EventRules/StemRoles.cpp
     src/EventRules/Sweeps.cpp
+    src/EventRules/Brightness.cpp
     src/EventRules/Variety.cpp
     src/EventSaveTarget.cpp
     src/EventScheduler.cpp

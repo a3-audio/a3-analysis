@@ -61,12 +61,39 @@ namespace eventrules
 			return rhythmic;
 		}
 
-		std::optional<double> lengthFitting (int beats)
+		std::optional<double> lengthFitting (int beats, double longest)
 		{
 			for (const double bars : pieceBars)
-				if (bars <= sweepMaxBars && bars * beatsPerBar <= beats)
+				if (bars <= longest && bars * beatsPerBar <= beats)
 					return bars;
 			return std::nullopt;
+		}
+
+		double heightAt (const std::vector<double>& heights, int beat)
+		{
+			return heights[(size_t) std::clamp (beat, 0, (int) heights.size() - 1)];
+		}
+
+		// The piece's height from `from` (where the one before ended) to the height at its end: a ramp in half a wave, or,
+		// where that changes too little, held with its seeded wave shrunk (Brightness.h).
+		void followHeight (Sweep& piece, double from, double to, std::uint64_t seed)
+		{
+			piece.elevation = from;
+			const double change = to - from;
+			if (std::abs (change) >= brightRampMinDegrees)
+			{
+				piece.ramp = true;
+				piece.depth = std::abs (change);
+				piece.invert = change < 0.0;
+				piece.wave = cyclesIn (piece.bars, 0.5);
+				return;
+			}
+			piece.depth = 0.0;
+			if (piece.bars >= sweepWaveMinBars)
+			{
+				piece.depth = brightWaveShare * (sweepDepthMinDegrees + unit (seed, 3) * (sweepDepthMaxDegrees - sweepDepthMinDegrees));
+				piece.wave = cyclesIn (piece.bars, std::max (1.0, std::floor (piece.bars / sweepWaveBars)));
+			}
 		}
 
 		a3t::NoteValue lapOf (double bpm)
@@ -131,7 +158,8 @@ namespace eventrules
 		return spans;
 	}
 
-	std::vector<Sweep> sweepsOver (const std::vector<std::pair<int, int>>& spans, int stem, double bpm, const SweepSeed& seedOf)
+	std::vector<Sweep> sweepsOver (const std::vector<std::pair<int, int>>& spans, int stem, double bpm, const SweepSeed& seedOf,
+								   const std::vector<double>& heights)
 	{
 		std::vector<Sweep> chain;
 		std::optional<double> azimuth;
@@ -144,14 +172,22 @@ namespace eventrules
 			if (! azimuth)
 				azimuth = wrapDegrees (360.0 * unit (spanSeed, 1));
 			bool turn = true;
+			const bool bright = ! heights.empty();
+			double height = bright ? heightAt (heights, from) : base;
 			for (int beat = from; beat < to;)
 			{
-				const auto bars = lengthFitting (to - beat);
+				const auto bars = lengthFitting (to - beat, bright ? brightPieceMaxBars : sweepMaxBars);
 				if (! bars)
 					break;
 				const auto seed = seedOf (stem, (double) beat);
 				Sweep piece { stem, (double) beat, *bars, *azimuth, base, way.next (turn, unit (seed, 0)), lap };
-				if (*bars >= sweepWaveMinBars)
+				if (bright)
+				{
+					const int end = beat + (int) (*bars * beatsPerBar);
+					followHeight (piece, height, heightAt (heights, std::min (end, to - 1)), seed);
+					height = sweepEndElevation (piece);
+				}
+				else if (*bars >= sweepWaveMinBars)
 				{
 					piece.depth = sweepDepthMinDegrees + unit (seed, 3) * (sweepDepthMaxDegrees - sweepDepthMinDegrees);
 					piece.wave = cyclesIn (*bars, std::max (1.0, std::floor (*bars / sweepWaveBars)));
@@ -173,6 +209,7 @@ namespace eventrules
 		{
 			shot.height.depth = (float) sweep.depth;
 			shot.height.rate = sweep.wave;
+			shot.height.invert = sweep.invert;
 		}
 		return shot;
 	}
@@ -181,5 +218,12 @@ namespace eventrules
 	{
 		const double turn = 360.0 * sweep.bars * beatsPerBar / a3t::lengthInBeats (sweep.lap);
 		return wrapDegrees (sweep.reversed ? sweep.azimuth + turn : sweep.azimuth - turn);
+	}
+
+	double sweepEndElevation (const Sweep& sweep)
+	{
+		if (! sweep.ramp)
+			return sweep.elevation;
+		return sweep.invert ? sweep.elevation - sweep.depth : sweep.elevation + sweep.depth;
 	}
 }

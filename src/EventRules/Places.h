@@ -69,7 +69,9 @@ namespace eventrules
 	// azimuth within placeJitterDegrees of the sector's middle, its height between 0 and placeMaxElevationDegrees and at
 	// least placeHeightStepDegrees from the one before. The tops' places ORBIT or hold by seed, never more
 	// than placeMaxSameInARow alike. A lead-in is made from a spread voice: it is not spread again.
-	void spreadPlaces (std::vector<Place>&, const PlaceSeed&);
+	// With `brightness` holding centroids (plan v6, Brightness.h) a place's height is its stem's brightness over its span,
+	// within placeBrightJitterDegrees by seed, instead of a height drawn away from the one before.
+	void spreadPlaces (std::vector<Place>&, const PlaceSeed&, const Bars* brightness = nullptr);
 
 	// The shot that holds the place: a STEADY (a RISE of height depth 0) or the ORBIT of one lap over its length.
 	Shot heldShot (const Place&);

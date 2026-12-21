@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Brightness.h"
 #include "Constants.h"
 #include "Directions.h"
 #include "Phrases.h"
@@ -283,7 +284,7 @@ namespace eventrules
 		return Place { topsStem, start, (double) leadInBars, voice.azimuth, voice.elevation, true };
 	}
 
-	void spreadPlaces (std::vector<Place>& places, const PlaceSeed& seedOf)
+	void spreadPlaces (std::vector<Place>& places, const PlaceSeed& seedOf, const Bars* brightness)
 	{
 		for (int stem = 0; stem < Bars::stems; ++stem)
 		{
@@ -302,7 +303,11 @@ namespace eventrules
 				place.azimuth = wrapDegrees (sector * 360.0 / phraseSectors + placeJitterDegrees * (2.0 * unit (seed, 1) - 1.0));
 				if (stem == vocalsStem && azimuth)
 					place.azimuth = farFrom (*azimuth, azimuthBefore, seed);
-				place.elevation = heightAwayFrom (last.height, unit (seed, 2));
+				const auto bright = brightness != nullptr ? brightnessOver (*brightness, stem, place.beat, place.bars * beatsPerBar)
+														  : std::nullopt;
+				place.elevation = bright ? std::clamp (*bright * placeMaxElevationDegrees + placeBrightJitterDegrees * (2.0 * unit (seed, 2) - 1.0),
+													   0.0, placeMaxElevationDegrees)
+										 : heightAwayFrom (last.height, unit (seed, 2));
 				place.orbit = stem == topsStem && orbitNext (last, unit (seed, 3));
 				last.sector = sectorOf (place.azimuth);
 				last.height = place.elevation;

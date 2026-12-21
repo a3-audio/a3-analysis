@@ -42,10 +42,13 @@ namespace eventrules
 		a3t::NoteValue lap = a3t::NoteValue::eightBars;
 		double depth = 0.0;       // the wave's height above the position; 0: none
 		a3t::NoteValue wave = a3t::NoteValue::fourBars;
+		bool invert = false;      // the wave goes down by depth instead of up
+		bool ramp = false;        // half a wave over the piece: it ends depth above (below) where it started (Brightness.h)
 		bool operator== (const Sweep& o) const
 		{
 			return stem == o.stem && beat == o.beat && bars == o.bars && azimuth == o.azimuth && elevation == o.elevation
-				&& reversed == o.reversed && lap == o.lap && depth == o.depth && wave == o.wave;
+				&& reversed == o.reversed && lap == o.lap && depth == o.depth && wave == o.wave && invert == o.invert
+				&& ramp == o.ramp;
 		}
 	};
 
@@ -56,10 +59,17 @@ namespace eventrules
 	using SweepSeed = std::function<std::uint64_t (int stem, double beat)>;
 	// The sweeps over `spans` (beats, in order, not overlapping) on `stem`: one chain, the azimuth carried from span to
 	// span, so whatever runs between two spans (a drop's entry, a hand shot) is the only change of place.
-	std::vector<Sweep> sweepsOver (const std::vector<std::pair<int, int>>& spans, int stem, double bpm, const SweepSeed&);
+	// `heights` (per beat, degrees: Brightness.h's sweepHeights), when given, drive the height (plan v6): a span starts at
+	// its first beat's height, every piece (at most brightPieceMaxBars) starts where the one before ended and ramps to the
+	// height at its end in half a wave, or, where that changes less than brightRampMinDegrees, holds it with the seeded
+	// wave shrunk by brightWaveShare. Empty: the seeded height of round 3.
+	std::vector<Sweep> sweepsOver (const std::vector<std::pair<int, int>>& spans, int stem, double bpm, const SweepSeed&,
+								   const std::vector<double>& heights = {});
 
 	// The piece's ORBIT: its lap, its direction, its wave (none at depth 0); the base is its position's height.
 	Shot sweepShot (const Sweep&);
 	// The azimuth the piece ends on, as the players turn an ORBIT (forward: the azimuth falls).
 	double sweepEndAzimuth (const Sweep&);
+	// The height the piece ends on: its position's, or, for a ramp, depth above (below) it.
+	double sweepEndElevation (const Sweep&);
 }
