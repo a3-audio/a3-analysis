@@ -113,11 +113,17 @@ add_library(a3-analysis STATIC
     src/EventRules/BarsOnsets.cpp
     src/EventRules/Heights.cpp
     src/EventRules/Numeric.cpp
+    src/EventRules/Directions.cpp
+    src/EventRules/Drops.cpp
     src/EventRules/Passages.cpp
+    src/EventRules/Percussion.cpp
+    src/EventRules/Phrases.cpp
+    src/EventRules/Places.cpp
     src/EventRules/Prepare.cpp
     src/EventRules/Rolls.cpp
     src/EventRules/Rules.cpp
     src/EventRules/StemRoles.cpp
+    src/EventRules/Variety.cpp
     src/EventSaveTarget.cpp
     src/EventScheduler.cpp
     src/FileLock.cpp

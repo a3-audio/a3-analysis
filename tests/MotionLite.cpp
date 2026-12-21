@@ -884,17 +884,40 @@ TEST (MotionLite, ScatHopsOncePerNoteValue)
 		expectHopsAt (Shape::scat, speed);
 }
 
-TEST (MotionLite, TheLastBeatGoesHomeAtEverySpeed)
+// The last beat goes home where a new hit would start in it: at 1/4 and faster, and where a hop lands in it (1/8., 1/4T).
+TEST (MotionLite, TheLastBeatGoesHomeWhereAHitWouldStartInIt)
 {
 	const double L = 16.0;
 	for (const auto shape : { Shape::ping, Shape::scat })
-		for (const auto speed : hopValues)
+		for (const auto speed : { NoteValue::thirtySecond, NoteValue::sixteenth, NoteValue::eighthTriplet, NoteValue::eighth,
+								  NoteValue::eighthDotted, NoteValue::quarterTriplet, NoteValue::quarter })
 			for (const double t : { L - 1.0, L - 0.6, L - 0.1 })
 			{
 				const auto pose = shapePose (shape, home, t, L, 7, false, speed);
 				EXPECT_FLOAT_EQ (pose.azimuth, home.azimuth) << a3t::noteValueText (speed) << " at " << t;
 				EXPECT_FLOAT_EQ (pose.elevation, home.elevation) << a3t::noteValueText (speed) << " at " << t;
 			}
+}
+
+// A hit held into the last beat (1/2 and slower) is not cut short by going home there: it holds to the shot's end and the
+// envelope takes the 3D back (2026-12-21, the maintainer: a held CROSS jumped to the centre on its last beat).
+TEST (MotionLite, AHitHeldIntoTheLastBeatHoldsToTheEnd)
+{
+	for (const auto shape : { Shape::ping, Shape::scat })
+		for (const auto [speed, length] : { std::pair { NoteValue::half, 16.0 }, std::pair { NoteValue::oneBar, 4.0 },
+											std::pair { NoteValue::oneBar, 8.0 }, std::pair { NoteValue::twoBars, 8.0 } })
+		{
+			const double hopBeats = a3t::lengthInBeats (speed);
+			const double lastHitStart = std::floor ((length - 1.0) / hopBeats) * hopBeats;
+			const auto held = shapePose (shape, home, lastHitStart + 0.1, length, 7, false, speed);
+			for (const double t : { length - 1.0, length - 0.6, length - 0.1 })
+			{
+				const auto pose = shapePose (shape, home, t, length, 7, false, speed);
+				EXPECT_FLOAT_EQ (pose.azimuth, held.azimuth) << a3t::noteValueText (speed) << " in " << length << " at " << t;
+				EXPECT_FLOAT_EQ (pose.elevation, held.elevation) << a3t::noteValueText (speed) << " in " << length << " at " << t;
+			}
+			EXPECT_FLOAT_EQ (shapePose (shape, home, length, length, 7, false, speed).azimuth, home.azimuth) << "home after it";
+		}
 }
 
 TEST (MotionLite, AQuarterBarCrossHopsWithinItsBeatAtAnEighth)

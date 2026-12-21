@@ -4,6 +4,8 @@
 
 #include <array>
 
+#include "a3t/NoteValue.h"
+
 // The rules' numbers of StemDeck's prepare_events.py, one for one (the Python name in the comment).
 // Tuned on the Python's features and the DJ's edited sets: change one only together with the Python,
 // or the golden fixtures (tests/golden/rules.json) fail. The tables keyed by a kind or a shape
@@ -75,4 +77,62 @@ namespace eventrules
 
 	// Stem roles (2026-12-20, StemRoles.h): what every rule set's shots are held to. No Python counterpart.
 	constexpr double stemSilentBelowDb = -60.0;          // a stem below this on the beat a shot lands in is silent there
+	constexpr double stemContentMinShare = 0.25;         // ...and one sounding on fewer of a shot's beats carries nothing there
+
+	// v5 percussion (2026-12-21, Percussion.h): the drums stem moves only where its pattern deviates, a fill being a
+	// bar denser than the bars before it. Attacks are per beat (Bars::onsetsPerBeat).
+	constexpr int fillContextBars = 8;                   // a fill is measured against the 8 bars (a phrase) before it
+	constexpr double fillDensityRatio = 1.5;             // ...and plays at least half as many attacks again
+	constexpr double fillMinAttacksPerBeat = 2.0;        // ...at least 8ths
+	constexpr double fillContextMinAttacksPerBeat = 1.0; // ...after bars that played a pulse: an entry is no fill
+	constexpr int fillMaxBars = 2;                       // a longer dense run is a new pattern, not a fill
+
+	// v5 phrases (2026-12-21, Phrases.h): a melodic stem is cut into phrases by its pauses; each phrase is a place.
+	constexpr std::array<int, 2> phraseStems { 2, 3 };   // music and vocals
+	constexpr double phraseReferencePercentile = 0.75;   // the stem's own level: this percentile of its heard beats...
+	constexpr double phrasePauseBelowReferenceDb = 15.0; // ...a beat this far under it is quiet
+	constexpr int phrasePauseBeats = 2;                  // a pause of half a bar ends a phrase; a shorter breath does not
+	constexpr int phraseMinBeats = 4;                    // a phrase is a bar...
+	constexpr int phraseMaxBeats = 32;                   // ...to eight bars; longer is a held part (a pad, a riff without rest)
+	constexpr std::array<int, 1> runOrbitStems { 2 };    // the music only: a vocal carries words, it never swirls
+	constexpr int runBeats = 2;                          // a run is the last half bar of a phrase...
+	constexpr double runMinAttacksPerBeat = 2.0;         // ...playing at least 8ths...
+	constexpr double runAbovePhraseRatio = 2.0;          // ...and twice the phrase's usual attacks per beat
+	constexpr double runPhraseFloorAttacks = 0.5;        // (the usual counted as at least this: a held line has none)
+	constexpr double runOrbitBars = 0.5;                 // the run's ORBIT: half a bar...
+	constexpr a3t::NoteValue runOrbitLap = a3t::NoteValue::oneBar;   // ...at a lap a bar: half a lap, to the far side
+	constexpr double phraseHopBars = 1.0;                // a held phrase hops to its next place every bar (round 2)
+
+	// v5 directions (2026-12-21, Directions.h): seeds are re-picked until the places follow the music.
+	constexpr double hitClearanceDegrees = 45.0;         // a tops shot's first hit lies this far from home and from the last hit before it
+	constexpr double hitChainGapBeats = 4.0;             // tops shots this close follow each other: a chain
+	constexpr int phraseSectors = 4;                     // front, one side, back, the other side
+	constexpr int reseedTries = 64;                      // seeds tried before the best one is taken
+
+	// v5 variety (2026-12-21, Variety.h): no stem moves the same way more than this many times in a row.
+	constexpr int varietyMaxRepeats = 3;
+
+	// v5 rolls, round 2 (2026-12-21, Percussion.h): only a genuine roll moves the drums. A span of bars carries the
+	// roll's signature when its densest bar plays fillDensityRatio times the attacks of the pulsing bars before it, its
+	// second half plays at least as many attacks per beat as its first (it rises into the landing) and the mix's
+	// high-band flux in its last bar does not fall below the bar before it.
+	constexpr int rollContextLookbackBars = 32;          // the pulsing bars before a roll are sought this far back
+	constexpr double rollPulseMinAttacksPerBeat = 1.0;   // a bar pulses when three of its four beats carry an attack
+
+	// v5 places, round 2 (2026-12-21, Places.h): a stem holds a direction (a position and a STEADY shot).
+	constexpr int voiceAttackLookbackBeats = 16;         // a voice's place starts on its first attack, sought this far back...
+	constexpr double voiceAttackBelowPhraseDb = 20.0;    // ...over beats at most this far under the phrase's own level
+	constexpr int sparsePlaceBars = 2;                   // the drums' sparse hits in a breakdown: a place every 2 bars
+	constexpr double sparseHitStandsOutDb = 6.0;         // ... where a bar opens on a hit this far above the bar's median
+	                                                     // (Acud 113-121: 9-28 dB; a melody or pad on the stem: none)
+	constexpr double placeJitterDegrees = 30.0;          // a place lies this close to its sector's middle
+	constexpr double placeMaxElevationDegrees = 45.0;    // ...between the horizon and this height...
+	constexpr double placeHeightStepDegrees = 15.0;      // ...at least this far from the height before
+	constexpr int placeMaxSameInARow = 2;                // the tops' places: no more ORBITs, or held places, in a row
+	constexpr int leadInBars = 1;                        // the tops' lead-in ORBIT: one bar into a voice's entry...
+	constexpr int leadInGapBeats = 4;                    // ...where the floor drops a hit this close to the entry...
+	constexpr int leadInPauseBeats = 4;                  // ...after the voice paused at least a bar
+
+	// v5 drops, round 2 (2026-12-21, Drops.h): every drop enters with a movement on the music stem.
+	constexpr double dropEntryBars = 1.0;                // a bar, at the note value the music's attacks play
 }

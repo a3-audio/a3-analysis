@@ -138,3 +138,35 @@ TEST (StemRoles, SilentOnAsksTheBeatThenTheBar)
 	EXPECT_FALSE (silentOn (bars, floorStem, 4.0));
 	EXPECT_FALSE (silentOn (bars, floorStem, -1.0)) << "before the grid nothing is measured";
 }
+
+// Round 2 (2026-12-21, Faithless bars 230 and 232: a RISE on an empty vocals stem): a shot is judged over its whole span,
+// not on the beat it starts in alone. A stem that sounds on fewer than stemContentMinShare of the span's beats carries
+// nothing there; a short pause inside a phrase does not make it silent.
+TEST (StemRoles, AShotOverAStemThatFallsSilentAfterItsFirstBeatIsDropped)
+{
+	auto bars = loudBars();
+	for (int beat = 33; beat < 48; ++beat)
+		bars.beatLevel[(size_t) vocalsStem][(size_t) beat] = silent;
+	EXPECT_FALSE (silentOn (bars, vocalsStem, 32.0)) << "the beat it starts in sounds";
+	EXPECT_TRUE (silentOver (bars, vocalsStem, 32.0, 16.0));
+	EXPECT_TRUE (keepToTheStems ({ shotOf (vocalsStem, 32.0, Shape::rise, 4.0) }, &bars).empty());
+}
+
+TEST (StemRoles, AShortPauseInsideAShotKeepsIt)
+{
+	auto bars = loudBars();
+	bars.beatLevel[(size_t) vocalsStem][34] = silent;
+	bars.beatLevel[(size_t) vocalsStem][35] = silent;
+	EXPECT_FALSE (silentOver (bars, vocalsStem, 32.0, 8.0));
+	EXPECT_EQ (keepToTheStems ({ shotOf (vocalsStem, 32.0, Shape::rise, 2.0) }, &bars).size(), 1u);
+}
+
+TEST (StemRoles, SilentOverCountsTheSpansShareOfSoundingBeats)
+{
+	auto bars = loudBars();
+	for (int beat = 0; beat < 32; ++beat)
+		bars.beatLevel[(size_t) musicStem][(size_t) beat] = beat < 4 ? loud : silent;
+	EXPECT_FALSE (silentOver (bars, musicStem, 0.0, 16.0)) << "a quarter of it sounds: stemContentMinShare";
+	EXPECT_TRUE (silentOver (bars, musicStem, 1.0, 16.0)) << "three of sixteen";
+	EXPECT_FALSE (silentOver (bars, musicStem, barCount * beatsPerBar, 8.0)) << "past the measured beats nothing is known";
+}

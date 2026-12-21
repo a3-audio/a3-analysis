@@ -41,11 +41,30 @@ namespace eventrules
 		return level != nullptr && *level < stemSilentBelowDb;
 	}
 
+	bool silentOver (const Bars& bars, int stem, double beat, double lengthBeats)
+	{
+		if (stem < 0 || stem >= Bars::stems)
+			return false;
+		int measured = 0, sounding = 0;
+		for (auto at = (long long) std::floor (beat); (double) at < beat + lengthBeats; ++at)
+		{
+			const auto* level = bars.hasBeats() ? measuredAt (bars.beatLevel[(size_t) stem], at)
+												: measuredAt (bars.level[(size_t) stem], (long long) std::floor ((double) at / beatsPerBar));
+			if (level == nullptr)
+				continue;
+			++measured;
+			sounding += *level >= stemSilentBelowDb ? 1 : 0;
+		}
+		return measured > 0 && sounding < stemContentMinShare * measured;
+	}
+
 	std::vector<Shot> keepToTheStems (std::vector<Shot> shots, const Bars* bars)
 	{
 		if (bars != nullptr)
-			shots.erase (std::remove_if (shots.begin(), shots.end(), [bars] (const Shot& s) { return silentOn (*bars, s.stem, s.beat); }),
-						 shots.end());
+			shots.erase (std::remove_if (shots.begin(), shots.end(), [bars] (const Shot& s)
+			{
+				return silentOn (*bars, s.stem, s.beat) || silentOver (*bars, s.stem, s.beat, s.bars * beatsPerBar);
+			}), shots.end());
 		std::transform (shots.begin(), shots.end(), shots.begin(), inItsRole);
 		return shots;
 	}
