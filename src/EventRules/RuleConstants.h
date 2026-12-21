@@ -4,6 +4,8 @@
 
 #include <array>
 
+#include "a3t/NoteValue.h"
+
 // The rules' numbers of StemDeck's prepare_events.py, one for one (the Python name in the comment).
 // Tuned on the Python's features and the DJ's edited sets: change one only together with the Python,
 // or the golden fixtures (tests/golden/rules.json) fail. The tables keyed by a kind or a shape
@@ -83,4 +85,19 @@ namespace eventrules
 	constexpr double fillMinAttacksPerBeat = 2.0;        // ...at least 8ths
 	constexpr double fillContextMinAttacksPerBeat = 1.0; // ...after bars that played a pulse: an entry is no fill
 	constexpr int fillMaxBars = 2;                       // a longer dense run is a new pattern, not a fill
+
+	// v5 phrases (2026-12-21, Phrases.h): a melodic stem is cut into phrases by its pauses; each phrase is a place.
+	constexpr std::array<int, 2> phraseStems { 2, 3 };   // music and vocals
+	constexpr double phraseReferencePercentile = 0.75;   // the stem's own level: this percentile of its heard beats...
+	constexpr double phrasePauseBelowReferenceDb = 15.0; // ...a beat this far under it is quiet
+	constexpr int phrasePauseBeats = 2;                  // a pause of half a bar ends a phrase; a shorter breath does not
+	constexpr int phraseMinBeats = 4;                    // a phrase is a bar...
+	constexpr int phraseMaxBeats = 32;                   // ...to eight bars; longer is a held part (a pad, a riff without rest)
+	constexpr std::array<int, 1> runOrbitStems { 2 };    // the music only: a vocal carries words, it never swirls
+	constexpr int runBeats = 2;                          // a run is the last half bar of a phrase...
+	constexpr double runMinAttacksPerBeat = 2.0;         // ...playing at least 8ths...
+	constexpr double runAbovePhraseRatio = 2.0;          // ...and twice the phrase's usual attacks per beat
+	constexpr double runPhraseFloorAttacks = 0.5;        // (the usual counted as at least this: a held line has none)
+	constexpr double runOrbitBars = 0.5;                 // the run's ORBIT: half a bar...
+	constexpr a3t::NoteValue runOrbitLap = a3t::NoteValue::oneBar;   // ...at a lap a bar: half a lap, to the far side
 }

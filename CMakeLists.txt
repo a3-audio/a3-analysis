@@ -115,6 +115,7 @@ add_library(a3-analysis STATIC
     src/EventRules/Numeric.cpp
     src/EventRules/Passages.cpp
     src/EventRules/Percussion.cpp
+    src/EventRules/Phrases.cpp
     src/EventRules/Prepare.cpp
     src/EventRules/Rolls.cpp
     src/EventRules/Rules.cpp
