@@ -75,4 +75,12 @@ namespace eventrules
 
 	// Stem roles (2026-12-20, StemRoles.h): what every rule set's shots are held to. No Python counterpart.
 	constexpr double stemSilentBelowDb = -60.0;          // a stem below this on the beat a shot lands in is silent there
+
+	// v5 percussion (2026-12-21, Percussion.h): the drums stem moves only where its pattern deviates, a fill being a
+	// bar denser than the bars before it. Attacks are per beat (Bars::onsetsPerBeat).
+	constexpr int fillContextBars = 8;                   // a fill is measured against the 8 bars (a phrase) before it
+	constexpr double fillDensityRatio = 1.5;             // ...and plays at least half as many attacks again
+	constexpr double fillMinAttacksPerBeat = 2.0;        // ...at least 8ths
+	constexpr double fillContextMinAttacksPerBeat = 1.0; // ...after bars that played a pulse: an entry is no fill
+	constexpr int fillMaxBars = 2;                       // a longer dense run is a new pattern, not a fill
 }
