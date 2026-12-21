@@ -140,7 +140,7 @@ namespace eventrules
 				{ Shape::ping, a3t::NoteValue::quarter, std::nullopt, 1.0 },   // 1/4: a place on every hit, readable
 				{ Shape::scat, a3t::NoteValue::eighth, 15.0f, 1.0 },           // 1/8: the doubling is the audible step
 				{ Shape::scat, a3t::NoteValue::sixteenth, 30.0f, 2.0 },        // 1/16: texture, the space boils
-				{ Shape::scat, a3t::NoteValue::sixteenth, 45.0f, 4.0 },        // 1/32: hops stay 1/16; the height doubles
+				{ Shape::scat, a3t::NoteValue::thirtySecond, 45.0f, 4.0 },     // 1/32: a hop on every hit, the height doubles
 			} };
 			return moves[(size_t) std::clamp (level, 0, maxRollLevel)];
 		}

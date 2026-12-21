@@ -52,8 +52,8 @@ namespace eventrules
 	// rollBarsPerMinute of the track's length (the earlier first). Without attacks (bars.hasOnsets()) none.
 	std::vector<Roll> findRolls (const Bars&, const std::vector<Passage>& found, const std::vector<Gap>& gaps, double bpm);
 
-	// The tops' shots that follow a roll: per stage a CROSS at x1 (1/4), a SCAT at x2 (1/8) and x4 (1/16, 1/32), the
-	// height waving more and faster from 1/8 on (1/32 has no x8: the height stands in for it). A stage is cut into the
-	// events' lengths (8, 4, 2, 1, 1/2 bars); what is under half a bar is left home.
+	// The tops' shots that follow a roll: per stage a CROSS at 1/4 and a SCAT at 1/8, 1/16 and 1/32 -- every step at
+	// the note value its hits play (2026-12-21: 1/32 used to hop in 16ths) -- the height waving more and faster from
+	// 1/8 on. A stage is cut into the events' lengths (8, 4, 2, 1, 1/2 bars); what is under half a bar is left home.
 	std::vector<Shot> rollShots (const Roll&);
 }

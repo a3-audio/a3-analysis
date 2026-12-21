@@ -265,7 +265,7 @@ TEST (RollShots, EachStageMovesTheTopsAtItsOwnSpeedAndTheHeightRisesWithIt)
 		stage (164, Shape::ping, 2, N::quarter),                    // 1/4: a CROSS, a place on every hit
 		stage (172, Shape::scat, 2, N::eighth, wave (15)),    // 1/8
 		stage (180, Shape::scat, 2, N::sixteenth, wave (30, N::oneBar)),    // 1/16
-		stage (188, Shape::scat, 1, N::sixteenth, wave (45, N::quarter)),    // 1/32: no x8, the height moves faster instead
+		stage (188, Shape::scat, 1, N::thirtySecond, wave (45, N::quarter)),    // 1/32: a hop on every hit, as each step (2026-12-21)
 	};
 	EXPECT_EQ (expected, rollShots (roll));
 }
@@ -277,8 +277,8 @@ TEST (RollShots, AStageLongerThanAnEventSplitsIntoEventLengths)
 	const std::vector<Shot> expected {
 		stage (96, Shape::ping, 2, N::quarter),
 		stage (104, Shape::scat, 2, N::sixteenth, wave (30, N::oneBar)),
-		stage (112, Shape::scat, 1, N::sixteenth, wave (45, N::quarter)),
-		stage (116, Shape::scat, 0.5, N::sixteenth, wave (45, N::eighth)),   // 1.5 bars: 1 + 1/2
+		stage (112, Shape::scat, 1, N::thirtySecond, wave (45, N::quarter)),
+		stage (116, Shape::scat, 0.5, N::thirtySecond, wave (45, N::eighth)),   // 1.5 bars: 1 + 1/2
 	};
 	EXPECT_EQ (expected, rollShots (roll));
 	roll.stages = { { 0, 12, 1 } };   // 3 bars: 2 + 1
@@ -305,7 +305,7 @@ TEST (TheRulesV4Rolls, TheClassicBuildGetsItsStagesAndEndsOnTheDrop)
 		stage (164, Shape::ping, 2, N::quarter),
 		stage (172, Shape::scat, 2, N::eighth, wave (15)),
 		stage (180, Shape::scat, 2, N::sixteenth, wave (30, N::oneBar)),
-		stage (188, Shape::scat, 1, N::sixteenth, wave (45, N::quarter)),
+		stage (188, Shape::scat, 1, N::thirtySecond, wave (45, N::quarter)),
 	};
 	EXPECT_EQ (expected, rollShotsIn (shots, 41 * 4, 48 * 4 + 4)) << "nothing new on the drop's one";
 }
