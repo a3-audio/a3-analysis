@@ -37,6 +37,7 @@ add_executable(a3-analysis-tests
     EventRulesRules.cpp
     EventRulesRulesGolden.cpp
     EventRulesStemRoles.cpp
+    EventRulesSweeps.cpp
     EventRulesVariety.cpp
     EventSaveTarget.cpp
     EventScheduler.cpp
@@ -159,4 +160,5 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.h ${PROJECT_SOURCE_DIR}/src/EventRules/Rules.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.h ${PROJECT_SOURCE_DIR}/src/EventRules/Prepare.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/StemRoles.h ${PROJECT_SOURCE_DIR}/src/EventRules/StemRoles.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Sweeps.h ${PROJECT_SOURCE_DIR}/src/EventRules/Sweeps.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Variety.h ${PROJECT_SOURCE_DIR}/src/EventRules/Variety.cpp)
