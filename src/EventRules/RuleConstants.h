@@ -106,4 +106,7 @@ namespace eventrules
 	constexpr double hitChainGapBeats = 4.0;             // tops shots this close follow each other: a chain
 	constexpr int phraseSectors = 4;                     // front, one side, back, the other side
 	constexpr int reseedTries = 64;                      // seeds tried before the best one is taken
+
+	// v5 variety (2026-12-21, Variety.h): no stem moves the same way more than this many times in a row.
+	constexpr int varietyMaxRepeats = 3;
 }
