@@ -131,4 +131,6 @@ namespace eventrules
 	constexpr int leadInGapBeats = 4;                    // ...where the floor drops a hit this close to the entry...
 	constexpr int leadInPauseBeats = 4;                  // ...after the voice paused at least a bar
 
+	// v5 drops, round 2 (2026-12-21, Drops.h): every drop enters with a movement on the music stem.
+	constexpr double dropEntryBars = 1.0;                // a bar, at the note value the music's attacks play
 }

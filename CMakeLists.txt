@@ -114,6 +114,7 @@ add_library(a3-analysis STATIC
     src/EventRules/Heights.cpp
     src/EventRules/Numeric.cpp
     src/EventRules/Directions.cpp
+    src/EventRules/Drops.cpp
     src/EventRules/Passages.cpp
     src/EventRules/Percussion.cpp
     src/EventRules/Phrases.cpp

@@ -159,9 +159,9 @@ namespace eventrules
 		return values[(size_t) std::clamp (level, 0, maxRollLevel)];
 	}
 
-	int hitLevel (const Bars& bars, double fromBeat, double toBeat)
+	int hitLevel (const Bars& bars, double fromBeat, double toBeat, int stem)
 	{
-		const auto& attacks = bars.onsetsPerBeat[topsStem];
+		const auto& attacks = bars.onsetsPerBeat[(size_t) stem];
 		std::vector<int> levels;
 		for (auto beat = (long long) std::floor (fromBeat); (double) beat < toBeat; ++beat)
 			if (beat >= 0 && beat < (long long) attacks.size())

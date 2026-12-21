@@ -24,6 +24,7 @@ add_executable(a3-analysis-tests
     EventRulesBars.cpp
     EventRulesOnsets.cpp
     EventRulesDirections.cpp
+    EventRulesDrops.cpp
     EventRulesGolden.cpp
     EventRulesHeights.cpp
     EventRulesNumeric.cpp
@@ -148,6 +149,7 @@ add_test(NAME a3-analysis-event-core-juce-free
             ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.h ${PROJECT_SOURCE_DIR}/src/EventRules/BarsFromWindows.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.h ${PROJECT_SOURCE_DIR}/src/EventRules/Passages.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Directions.h ${PROJECT_SOURCE_DIR}/src/EventRules/Directions.cpp
+            ${PROJECT_SOURCE_DIR}/src/EventRules/Drops.h ${PROJECT_SOURCE_DIR}/src/EventRules/Drops.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Percussion.h ${PROJECT_SOURCE_DIR}/src/EventRules/Percussion.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Phrases.h ${PROJECT_SOURCE_DIR}/src/EventRules/Phrases.cpp
             ${PROJECT_SOURCE_DIR}/src/EventRules/Places.h ${PROJECT_SOURCE_DIR}/src/EventRules/Places.cpp

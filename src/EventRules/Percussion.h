@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Bars.h"
+#include "Constants.h"
 #include "Rules.h"
 
 // Rules v5, step 3 (2026-12-21): the drums stem (tops: kick, snare, hats and percussion in one stem) moves only where
@@ -35,9 +36,9 @@ namespace eventrules
 
 	// The note value of a hit level (rollLevel's): 1/4, 1/8, 1/16, 1/32.
 	a3t::NoteValue hitNoteValue (int level);
-	// The tops' hit level over beats [from, to): rollLevel of each whole beat's attacks, the lower median. No attacks
+	// The stem's hit level over beats [from, to): rollLevel of each whole beat's attacks, the lower median. No attacks
 	// measured there: 0.
-	int hitLevel (const Bars&, double fromBeat, double toBeat);
+	int hitLevel (const Bars&, double fromBeat, double toBeat, int stem = topsStem);
 
 	// The bars where the tops deviate from their groove, as above, joined and in order.
 	BarSpans topsDeviations (const Bars&, double bpm, const BarSpans& heardRolls = {});
