@@ -4,3 +4,6 @@
 [submodule "third_party/a3-library"]
 	path = third_party/a3-library
 	url = https://github.com/a3-audio/a3-library
+[submodule "third_party/libkeyfinder"]
+	path = third_party/libkeyfinder
+	url = https://github.com/mixxxdj/libkeyfinder

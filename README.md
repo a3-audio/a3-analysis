@@ -56,6 +56,7 @@ Submodules (initialise them one by one, never `--recursive`):
 
 - `third_party/a3-mkv-format`: the `.a3mkv` reader (`a3t-read`) and, for the test fixtures, the writer (`a3t`).
 - `third_party/a3-library`: only for its plain-C++ spatial laws (`src/a3-spatial`: `SpatialLaw`, `Buses.h`, `PadState.h`) and the gain laws under them. Its own IEM submodule is not needed.
+- `third_party/libkeyfinder` ([mixxxdj/libkeyfinder](https://github.com/mixxxdj/libkeyfinder), GPL-3.0-or-later, pinned at its 2.2.8 commit; the tags stop at v2.2.6): the musical key (`KeyDetector`). Built as a static library, so no program needs a libkeyfinder at run time; FFTW (`libfftw3-dev`) is linked statically too when Debian ships `libfftw3.a`. `A3_ANALYSIS_KEYFINDER` is `AUTO` (on when the submodule or an installed libkeyfinder is there), `ON` (absence is an error) or `OFF`.
 
 ### JUCE and the shared libraries: the consumer's
 
@@ -88,10 +89,10 @@ The sources include JUCE module headers (`<juce_core/juce_core.h>`, `<juce_audio
 ## Build and test
 
 Needs JUCE 9 at `~/local/juce` (or `CMAKE_PREFIX_PATH`), FFmpeg's development libraries
-(libavformat, libavcodec, libavutil, libswresample for the writer), GoogleTest and the submodules:
+(libavformat, libavcodec, libavutil, libswresample for the writer), `libfftw3-dev` (for libkeyfinder), GoogleTest and the submodules:
 
 ```sh
-git submodule update --init third_party/a3-mkv-format third_party/a3-library   # not --recursive
+git submodule update --init third_party/a3-mkv-format third_party/a3-library third_party/libkeyfinder   # not --recursive
 JOBS=2 ./test.sh                                                                # build in build/, run ctest
 ```
 

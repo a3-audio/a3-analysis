@@ -41,6 +41,7 @@ add_executable(a3-analysis-tests
     EventSaveTarget.cpp
     EventScheduler.cpp
     GridEdit.cpp
+    KeyDetector.cpp
     LibraryGrids.cpp
     LibraryPath.cpp
     MotionLite.cpp
