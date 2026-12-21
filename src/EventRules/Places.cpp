@@ -126,6 +126,18 @@ namespace eventrules
 		return places;
 	}
 
+	// A bar opens on a hit: its downbeat carries an attack that stands out of the rest of the bar (it rings out, the
+	// drums' single hit); a melody or a held chord on the same stem does not.
+	static bool opensOnAHit (const Bars& bars, const std::vector<double>& levels, int bar)
+	{
+		const auto downbeat = (size_t) (bar * beatsPerBar);
+		if (downbeat + beatsPerBar > levels.size() || bars.onsetsPerBeat[topsStem][downbeat] < 1.0)
+			return false;
+		std::vector<double> rest (levels.begin() + (long) downbeat + 1, levels.begin() + (long) downbeat + beatsPerBar);
+		std::nth_element (rest.begin(), rest.begin() + (long) rest.size() / 2, rest.end());
+		return levels[downbeat] >= rest[rest.size() / 2] + sparseHitStandsOutDb;
+	}
+
 	std::vector<Place> sparseHitPlaces (const Bars& bars, const BarSpans& breakdowns)
 	{
 		const auto* levels = beatLevelsOf (bars, topsStem);
@@ -151,7 +163,14 @@ namespace eventrules
 				while (runEnd < end && sparse (runEnd))
 					++runEnd;
 				for (int at = bar; at < runEnd; at += sparsePlaceBars)
-					places.push_back ({ topsStem, (double) (at * beatsPerBar), (double) std::min (sparsePlaceBars, runEnd - at) });
+				{
+					const int length = std::min (sparsePlaceBars, runEnd - at);
+					bool hit = false;
+					for (int b = at; b < at + length; ++b)
+						hit = hit || opensOnAHit (bars, *levels, b);
+					if (hit)
+						places.push_back ({ topsStem, (double) (at * beatsPerBar), (double) length });
+				}
 				bar = runEnd;
 			}
 		}

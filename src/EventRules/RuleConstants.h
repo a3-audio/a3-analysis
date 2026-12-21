@@ -123,6 +123,8 @@ namespace eventrules
 	constexpr int voiceAttackLookbackBeats = 16;         // a voice's place starts on its first attack, sought this far back...
 	constexpr double voiceAttackBelowPhraseDb = 20.0;    // ...over beats at most this far under the phrase's own level
 	constexpr int sparsePlaceBars = 2;                   // the drums' sparse hits in a breakdown: a place every 2 bars
+	constexpr double sparseHitStandsOutDb = 6.0;         // ... where a bar opens on a hit this far above the bar's median
+	                                                     // (Acud 113-121: 9-28 dB; a melody or pad on the stem: none)
 	constexpr double placeJitterDegrees = 30.0;          // a place lies this close to its sector's middle
 	constexpr double placeMaxElevationDegrees = 45.0;    // ...between the horizon and this height...
 	constexpr double placeHeightStepDegrees = 15.0;      // ...at least this far from the height before

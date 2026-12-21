@@ -24,7 +24,8 @@
 //                at most voiceAttackLookbackBeats, never into the phrase before. A voice never jumps, swirls, climbs
 //                or scatters: nothing but its places moves it (keepVocalsInPlace).
 //   sparse hits  in an analysed breakdown the drums often leave the groove for single hits; where the tops sound but
-//                no longer pulse, a place every sparsePlaceBars bars, now and then an ORBIT.
+//                no longer pulse, a place every sparsePlaceBars bars that holds a hit (a downbeat attack standing
+//                sparseHitStandsOutDb above the bar: not a melody or pad sharing the stem), now and then an ORBIT.
 //   lead-in      the one ORBIT the drums get outside a breakdown: where a voice enters after a pause and the floor
 //                drops a hit beside its entry, the tops circle once in the bar before it and end at the voice's place,
 //                on its beat (Acud bar 63/64).

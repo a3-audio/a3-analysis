@@ -171,6 +171,9 @@ TEST (Places, SparseHitsInABreakdownGetPlacesThePulsingGrooveNone)
 	sound (bars, topsStem, 0, barCount * beatsPerBar);
 	for (int beat = 0; beat < barCount * beatsPerBar; ++beat)
 		bars.onsetsPerBeat[topsStem][(size_t) beat] = beat >= 32 * beatsPerBar && beat < 40 * beatsPerBar && beat % 8 != 0 ? 0.0 : 2.0;
+	for (int beat = 32 * beatsPerBar; beat < 38 * beatsPerBar; ++beat)
+		if (beat % 8 != 0)
+			bars.beatLevel[topsStem][(size_t) beat] = loud - 12.0;   // each hit rings out over the bars after it
 	sound (bars, topsStem, 38 * beatsPerBar, 40 * beatsPerBar, -70.0);   // the last two bars: the drums gone
 	auto places = sparseHitPlaces (bars, { { 30, 40 } });
 	ASSERT_EQ (places.size(), 3u) << "bars 32-37 sparse and sounding: three places of two bars; 30-31 pulse";
@@ -183,6 +186,20 @@ TEST (Places, SparseHitsInABreakdownGetPlacesThePulsingGrooveNone)
 		EXPECT_EQ (p.bars, (double) sparsePlaceBars);
 	}
 	EXPECT_TRUE (sparseHitPlaces (bars, {}).empty()) << "outside a breakdown the drums keep their groove";
+}
+
+// Faithless bar 124, Art Of Trance bar 5: in a breakdown the tops stem carries a melody or a pad -- it sounds and does
+// not pulse, but no hit opens a bar. Moving it would move the melody: no place.
+TEST (Places, ALineThatNeitherPulsesNorHitsGetsNoPlace)
+{
+	auto bars = quietBars();
+	sound (bars, topsStem, 0, barCount * beatsPerBar);
+	for (int beat = 32 * beatsPerBar; beat < 40 * beatsPerBar; ++beat)
+		bars.onsetsPerBeat[topsStem][(size_t) beat] = beat % 4 == 0 ? 0.0 : 1.0;   // notes off the downbeat
+	EXPECT_TRUE (sparseHitPlaces (bars, { { 32, 40 } }).empty()) << "a melody";
+	for (int beat = 32 * beatsPerBar; beat < 40 * beatsPerBar; ++beat)
+		bars.onsetsPerBeat[topsStem][(size_t) beat] = beat % 4 == 0 ? 1.0 : 0.0;
+	EXPECT_TRUE (sparseHitPlaces (bars, { { 32, 40 } }).empty()) << "a chord on every downbeat that holds: no hit stands out";
 }
 
 TEST (Places, TheTopsPlacesMixOrbitsAndHeldPlacesNeverMoreThanTwoAlike)
