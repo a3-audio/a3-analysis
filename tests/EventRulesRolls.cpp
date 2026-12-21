@@ -390,3 +390,25 @@ TEST (RollAttacks, ThirtySecondsReadAsThirtySecondsAt128BpmAndAsSixteenthsAt174)
 	EXPECT_EQ (std::vector<int> (6, 3), levelsAt (128.0));
 	EXPECT_EQ (std::vector<int> (6, 2), levelsAt (174.0));
 }
+
+// --- a roll where the analysis heard one (rules v5, 2026-12-21) ----------------------------------------
+
+TEST (RollOver, TheGivenBarsBecomeStagesAtTheirOwnLevels)
+{
+	auto track = breakIntoADrop (classicRoll());
+	const auto bars = barsOf (track);
+	const auto roll = rollOver (bars, 41, 48);
+	EXPECT_EQ (41, roll.start);
+	EXPECT_EQ (48, roll.end);
+	EXPECT_EQ (192.0, roll.landingBeat);
+	const std::vector<RollStage> stages { { 164, 172, 0 }, { 172, 180, 1 }, { 180, 188, 2 }, { 188, 192, 3 } };
+	EXPECT_EQ (stages, roll.stages);
+}
+
+TEST (RollOver, NoAttacksNoStages)
+{
+	auto bars = barsOf (breakIntoADrop (classicRoll()));
+	for (auto& perStem : bars.onsetsPerBeat)
+		perStem.clear();
+	EXPECT_TRUE (rollOver (bars, 41, 48).stages.empty());
+}

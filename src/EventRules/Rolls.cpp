@@ -222,6 +222,21 @@ namespace eventrules
 		return rolls;
 	}
 
+	Roll rollOver (const Bars& bars, int start, int end)
+	{
+		Roll roll;
+		roll.start = start;
+		roll.end = end;
+		roll.landingBeat = (double) (end * beatsPerBar);
+		if (! bars.hasOnsets())
+			return roll;
+		std::vector<int> levels;
+		for (int bar = 0; bar < std::min (end, bars.count()); ++bar)
+			levels.push_back (barRollLevel (bars, bar));
+		roll.stages = stagesOf (levels, std::max (0, start), std::min (end, bars.count()), roll.landingBeat);
+		return roll;
+	}
+
 	std::vector<Shot> rollShots (const Roll& roll)
 	{
 		static constexpr std::array<double, 5> eventBars { 8, 4, 2, 1, 0.5 };
