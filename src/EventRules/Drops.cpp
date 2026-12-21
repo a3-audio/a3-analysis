@@ -22,7 +22,7 @@ namespace eventrules
 		{
 			entry.height = dropSwell (dropEntryBars);
 			// plan v6: the drop brings the height back from the build-up's lift, to the drop's own brightness
-			if (const auto heights = sweepHeights (bars, musicStem, {}); ! heights.empty())
+			if (const auto heights = sweepHeights (bars, musicStem, { (int) beat }); ! heights.empty())
 				entry.height.base = (float) heights[std::min ((size_t) beat, heights.size() - 1)];
 		}
 		return entry;

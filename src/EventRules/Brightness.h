@@ -9,7 +9,7 @@
 
 // Plan v6, step 3 (2026-12-21): the height of the continuous moves follows the music's brightness. The separation server
 // measures the spectral centroid of every stem on every beat (Bars::centroidPerBeat). A stem's brightness is that
-// centroid in log Hz, averaged over brightSmoothBeats around the beat (weighted by the beat's power, so a quiet tail does
+// centroid in log Hz, averaged over brightSmoothBeats around the beat (not across a drop; weighted by the beat's power, so a quiet tail does
 // not pull it), held over silent beats, and placed in the stem's own range: the brightLowPercentile of its audible beats
 // is 0, the brightHighPercentile 1. A dark stem and a bright stem both use the whole height.
 //
@@ -20,7 +20,9 @@
 //              the drop's beat. Never above brightTopDegrees
 //   places     a place's height is its brightness over its span times placeMaxElevationDegrees, within
 //              placeBrightJitterDegrees by seed (Places.h, spreadPlaces)
-//   drops      a drop's CROSS enters at the height of the drop's brightness, without the lift (Drops.h)
+//   drops      the average never reaches across a drop: the build-up does not sag into it, and the music after it is
+//              as bright as it is from its first beat. A drop's CROSS enters at the height of the drop's brightness
+//              (Drops.h)
 //
 // Without centroids (an analysis without curves) every function here answers empty, and every rule plays as before.
 // Numbers in RuleConstants.h ("Brightness drives the height"). Pure, like the rest.

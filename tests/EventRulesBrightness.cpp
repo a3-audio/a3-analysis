@@ -119,7 +119,7 @@ TEST (Brightness, ARisingBrightnessBeforeADropLiftsTheHeightStepByStepAndTheDrop
 	EXPECT_GE (lifted[(size_t) drop - 1] - plain[(size_t) drop - 1], buildUpLiftDegrees - 1.0);
 	EXPECT_LE (lifted[(size_t) drop - 1], brightTopDegrees);
 	for (int beat = drop; beat < 48 * beatsPerBar; ++beat)
-		EXPECT_EQ (lifted[(size_t) beat], plain[(size_t) beat]) << "beat " << beat;
+		EXPECT_LT (lifted[(size_t) beat], 5.0) << "beat " << beat << ": the drop ends the lift (and the build-up's brightness)";
 	for (int beat = 0; beat < 16 * beatsPerBar; ++beat)
 		EXPECT_EQ (lifted[(size_t) beat], plain[(size_t) beat]) << "beat " << beat;
 }
@@ -197,7 +197,8 @@ TEST (Brightness, ADropsCrossEntersAtTheBrightnessOfTheDropNotAtTheBuildUpsHeigh
 	const auto entry = dropEntry (bars, 32, 0);
 	ASSERT_EQ (entry.shape, Shape::ping);
 	ASSERT_TRUE (entry.height.base.has_value());
-	EXPECT_NEAR (*entry.height.base, sweepHeights (bars, musicStem, {})[32 * beatsPerBar], 0.1);
+	EXPECT_NEAR (*entry.height.base, sweepHeights (bars, musicStem, { 32 * beatsPerBar })[32 * beatsPerBar], 0.1);
+	EXPECT_LT (*entry.height.base, 5.0) << "after the build-up the music is as dark as before it";
 	EXPECT_FALSE (dropEntry (loudBars (48), 32, 0).height.base.has_value());
 }
 
@@ -217,4 +218,17 @@ TEST (Brightness, NoSweepWaveCarriesTheHeightAboveTheTop)
 			highest = std::max (highest, playedElevation (piece, t));
 	EXPECT_GE (highest, brightTopDegrees - 1.0);
 	EXPECT_LE (highest, brightTopDegrees + 0.01);
+}
+
+TEST (Brightness, TheAverageDoesNotReachAcrossADrop)
+{
+	// After the drop the music is as dark as before the build-up from the drop's first beat on: the average stops at the
+	// drop, so the sweep after it does not start from the build-up's brightness, nor does the build-up sag into the drop.
+	const auto bars = buildUpBars();
+	const int drop = 32 * beatsPerBar;
+	const auto heights = sweepHeights (bars, musicStem, { drop });
+	EXPECT_EQ (heights[(size_t) drop], heights[(size_t) drop + brightSmoothBeats]);
+	EXPECT_LT (heights[(size_t) drop], 5.0);
+	const auto plain = sweepHeights (bars, musicStem, {});
+	EXPECT_GT (plain[(size_t) drop], heights[(size_t) drop] + 10.0) << "without the drop the average reaches back";
 }

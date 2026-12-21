@@ -31,9 +31,28 @@ namespace eventrules
 			return level >= stemSilentBelowDb ? power (level) : 0.0;
 		}
 
-		// Per beat, the centroid in log2 Hz averaged over brightSmoothBeats around it, weighted by power; a beat with no
-		// weight in reach holds the value before it (the first ones the first value). Empty without any weight.
-		std::vector<double> smoothedLog (const Bars& bars, int stem)
+		// The beats [from, to) the average around `beat` reaches: brightSmoothBeats around it, never across a drop.
+		std::pair<size_t, size_t> reachOf (size_t beat, size_t beats, const std::vector<int>& drops)
+		{
+			const auto half = (size_t) brightSmoothBeats / 2;
+			size_t from = beat > half ? beat - half : 0;
+			size_t to = std::min (beats, beat + half);
+			for (const int drop : drops)
+			{
+				if (drop < 0)
+					continue;
+				if ((size_t) drop <= beat)
+					from = std::max (from, (size_t) drop);
+				else
+					to = std::min (to, (size_t) drop);
+			}
+			return { from, to };
+		}
+
+		// Per beat, the centroid in log2 Hz averaged over brightSmoothBeats around it (not across a drop), weighted by
+		// power; a beat with no weight in reach holds the value before it (the first ones the first value). Empty without
+		// any weight.
+		std::vector<double> smoothedLog (const Bars& bars, int stem, const std::vector<int>& drops)
 		{
 			const auto& centroids = bars.centroidPerBeat[(size_t) stem];
 			const auto beats = centroids.size();
@@ -43,13 +62,13 @@ namespace eventrules
 				weights[beat] = weightOf (bars, stem, beat);
 				logs[beat] = weights[beat] > 0.0 ? std::log2 (centroids[beat]) : 0.0;
 			}
-			const auto half = (size_t) brightSmoothBeats / 2;
 			std::vector<double> smoothed (beats, 0.0);
 			std::vector<bool> known (beats, false);
 			for (size_t beat = 0; beat < beats; ++beat)
 			{
 				double sum = 0.0, weight = 0.0;
-				for (size_t i = beat > half ? beat - half : 0; i < std::min (beats, beat + half); ++i)
+				const auto [from, to] = reachOf (beat, beats, drops);
+				for (size_t i = from; i < to; ++i)
 				{
 					sum += weights[i] * logs[i];
 					weight += weights[i];
@@ -126,7 +145,7 @@ namespace eventrules
 	{
 		if (! hasCentroidsOf (bars, stem))
 			return {};
-		const auto smoothed = smoothedLog (bars, stem);
+		const auto smoothed = smoothedLog (bars, stem, {});
 		if (smoothed.empty())
 			return {};
 		return normalised (bars, stem, smoothed);
@@ -136,7 +155,7 @@ namespace eventrules
 	{
 		if (! hasCentroidsOf (bars, stem))
 			return {};
-		const auto smoothed = smoothedLog (bars, stem);
+		const auto smoothed = smoothedLog (bars, stem, dropBeats);
 		if (smoothed.empty())
 			return {};
 		const auto brightness = normalised (bars, stem, smoothed);
