@@ -248,7 +248,8 @@ void DeckMotion::fireEvents (const motionlite::Clock& clock, double blockSeconds
 	}
 	for (size_t s = 0; s < (size_t) stems; ++s)
 		if (const auto* event = lastDue[s])
-			motions[s].startEvent (event->shape, event->reversed, event->lengthBars, event->seed, event->speed, event->elev);
+			motions[s].startEvent (event->shape, event->reversed, event->lengthBars, event->seed, event->speed, event->elev,
+								   stemevents::joinedByNext (*event, view.events, view.count));
 }
 
 void DeckMotion::publish (int stem, const spatial::Pose& pose)

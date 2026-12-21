@@ -135,4 +135,24 @@ namespace eventrules
 
 	// v5 drops, round 2 (2026-12-21, Drops.h): every drop enters with a movement on the music stem.
 	constexpr double dropEntryBars = 1.0;                // a bar, at the note value the music's attacks play
+
+	// v5 sweeps, round 3 (2026-12-21, Sweeps.h): sustained, spherical audio is panned in one piece over its audible length.
+	constexpr std::array<int, 1> sweepStems { 2 };        // the music: a voice holds places, the drums their groove
+	constexpr double sweepAudibleBelowReferenceDb = 30.0;   // audible: a beat at most this far under the stem's own level
+	                                                         // (Art Of Trance's intro pad dips 16 dB under it: still the pad)
+	constexpr int sweepPauseBeats = 4;                   // a quieter stretch shorter than a bar does not end the passage
+	constexpr double sweepRhythmicAttacksPerBeat = 2.0;  // a bar playing 8ths or denser is rhythmic...
+	constexpr int sweepRhythmicMinBars = 2;              // ...and this many in a row are a rhythmic part, where hops may go
+	constexpr int sweepMinBeats = 4;                     // a passage shorter than a bar is no sweep
+	constexpr double sweepMaxBars = 8;                   // a piece is at most the longest shot
+	constexpr double sweepWaveBars = 4;                  // the height waves once per 4 bars of a piece...
+	constexpr double sweepWaveMinBars = 2;               // ...on a piece of 2 bars or more (a shorter one holds its height)
+	constexpr double sweepBaseMaxDegrees = 20;           // a passage's height lies between the horizon and this...
+	constexpr double sweepDepthMinDegrees = 15;          // ...and each piece's wave climbs between this...
+	constexpr double sweepDepthMaxDegrees = 40;          // ...and this above it
+
+	// v5 places, round 3 (2026-12-21, Places.h): every vocal chop a place of its own, far from the one before.
+	constexpr int voiceChopMaxBeats = 3;                 // a snippet: a run of sound shorter than a bar
+	constexpr int voiceLeadBeats = 1;                    // a voice's place starts a beat ahead of it, where that beat is quiet
+	constexpr double voiceApartDegrees = 90.0;           // a voice's place lies at least this far from the one before
 }

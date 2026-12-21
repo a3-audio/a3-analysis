@@ -19,10 +19,13 @@
 // and then an ORBIT, one lap from the place and back to it. A place never jumps inside itself and never goes home in
 // its middle. Numbers in RuleConstants.h ("v5 places"). Pure, like the rest.
 //
-//   vocals       one place per phrase (Phrases.h), starting on the beat of the phrase's first attack: the quiet
-//                beats leading into the phrase (above the silence gate, under the phrase's own level) are walked back,
-//                at most voiceAttackLookbackBeats, never into the phrase before. A voice never jumps, swirls, climbs
-//                or scatters: nothing but its places moves it (keepVocalsInPlace).
+//   vocals       one place per sung line (a phrase, Phrases.h), starting on the beat of the phrase's first attack: the
+//                quiet beats leading into the phrase (above the silence gate, under the phrase's own level) are walked
+//                back, at most voiceAttackLookbackBeats, never into the phrase before. Round 3 (2026-12-21): every chop
+//                (a run of sound of at most voiceChopMaxBeats, alone or in a phrase of nothing but such runs) gets a
+//                place of its own, reaching up to the next one (the jump falls in the quiet beat between); every place
+//                starts voiceLeadBeats ahead where that beat is quiet, so the 3D is up when the voice starts. A voice
+//                never jumps, swirls, climbs or scatters: nothing but its places moves it (keepVocalsInPlace).
 //   sparse hits  in an analysed breakdown the drums often leave the groove for single hits; where the tops sound but
 //                no longer pulse, a place every sparsePlaceBars bars that holds a hit (a downbeat attack standing
 //                sparseHitStandsOutDb above the bar: not a melody or pad sharing the stem), now and then an ORBIT.
@@ -30,7 +33,7 @@
 //                drops a hit beside its entry, the tops circle once in the bar before it and end at the voice's place,
 //                on its beat (Acud bar 63/64).
 // The directions are spread afterwards (spreadPlaces): every place in another sector than the one before on its stem,
-// at another height.
+// at another height; a voice's at least voiceApartDegrees from the one before (round 3).
 namespace eventrules
 {
 	struct Place
@@ -48,7 +51,7 @@ namespace eventrules
 		}
 	};
 
-	// The vocals' places, one per phrase, in time order; directions unset (0).
+	// The vocals' places, one per sung line and one per chop, in time order; directions unset (0).
 	std::vector<Place> voicePlaces (const Bars&, int stem = vocalsStem);
 
 	// The tops' places over the bars of `breakdowns` where they sound (at or above their own phrase threshold) but do

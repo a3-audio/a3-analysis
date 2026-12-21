@@ -181,11 +181,13 @@ namespace motionlite
 		return home;
 	}
 
-	float envelope (double t, double lengthBeats)
+	float envelope (double t, double lengthBeats, bool joinedIn, bool joinsNext)
 	{
 		// A one-beat shot ramps over half a beat each way, so it too reaches the top.
 		const double ramp = std::clamp (lengthBeats / 2.0, 1e-9, 1.0);
-		return static_cast<float> (std::clamp (std::min (t, lengthBeats - t) / ramp, 0.0, 1.0));
+		const double rising = joinedIn ? 1.0 : t / ramp;
+		const double falling = joinsNext ? 1.0 : (lengthBeats - t) / ramp;
+		return static_cast<float> (std::clamp (std::min (rising, falling), 0.0, 1.0));
 	}
 
 	void StemMotion::setHome (spatial::Pose newHome) { home = newHome; }
@@ -216,9 +218,11 @@ namespace motionlite
 	}
 
 	void StemMotion::startEvent (Shape shape, bool reversed, double lengthBars, std::uint64_t seed,
-								 std::optional<a3t::NoteValue> speed, const ElevationMod& elev)
+								 std::optional<a3t::NoteValue> speed, const ElevationMod& elev, bool joinsNext)
 	{
 		Shot shot;
+		shot.joinedIn = running && running->fromEvent && running->joinsNext;
+		shot.joinsNext = joinsNext;
 		shot.shape = shape;
 		shot.seed = seed;
 		shot.reversed = reversed;
@@ -302,7 +306,7 @@ namespace motionlite
 
 		if (! running->returning)
 			return { shapePose (running->shape, home, running->t, running->lengthBeats, running->seed, running->reversed, running->speed, running->elev),
-			         envelope (running->t, running->lengthBeats) };
+			         envelope (running->t, running->lengthBeats, running->joinedIn, running->joinsNext) };
 
 		const auto fraction = static_cast<float> (std::clamp (running->returnT / returnBeats, 0.0, 1.0));
 		const auto& from = running->returnFrom;
@@ -324,7 +328,14 @@ namespace motionlite
 		{
 			const bool finished = running->returning ? running->returnT >= returnBeats
 			                                         : running->t >= running->lengthBeats;
-			if (finished)
+			// A shot that was to join the next ends at full 3D: without the next it goes home over a beat from its
+			// last pose, never cut off.
+			if (finished && ! running->returning && running->joinsNext)
+			{
+				running->t = std::nextafter (running->lengthBeats, 0.0);
+				stopRunning();
+			}
+			else if (finished)
 				running.reset();
 		}
 

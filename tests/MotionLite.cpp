@@ -1205,3 +1205,41 @@ TEST (MotionLite, AnEventBringsItsOwnElevationSettings)
 	EXPECT_NEAR (motion.advance (at (12.0), 0.0).pose.elevation, home.elevation + 20.0f, 0.5f)
 		<< "its own, not the stem's";
 }
+
+// Round 3 (2026-12-21, the maintainer: "no break in the middle of spherical audio"): shots chained on a stem, the next
+// starting where the last ends, are one movement. The 3D stays up across the seam instead of falling to the bed over
+// the last beat and rising again over the first.
+TEST (MotionLite, AJoinedSeamKeepsTheThreeDUp)
+{
+	EXPECT_FLOAT_EQ (envelope (3.9, 4.0, false, true), 1.0f) << "joined to the next: no fade out";
+	EXPECT_FLOAT_EQ (envelope (0.1, 4.0, true, false), 1.0f) << "joined from the last: no fade in";
+	EXPECT_FLOAT_EQ (envelope (3.5, 4.0, true, false), 0.5f) << "the open end still fades";
+	EXPECT_FLOAT_EQ (envelope (0.5, 4.0, false, true), 0.5f) << "the open start still rises";
+	EXPECT_FLOAT_EQ (envelope (2.0, 4.0, true, true), 1.0f);
+}
+
+TEST (MotionLite, AShotJoiningTheNextHandsOverAtFullThreeD)
+{
+	auto motion = makeMotion();
+	motion.startEvent (Shape::orbit, false, 1.0, 1, NoteValue::eightBars, {}, true);
+	motion.advance (at (8.0), 3.9 * beatSeconds);
+	EXPECT_FLOAT_EQ (motion.advance (at (11.9), 0.1 * beatSeconds).envelope, 1.0f) << "its last beat stays up";
+	motion.startEvent (Shape::orbit, false, 1.0, 2, NoteValue::eightBars);
+	EXPECT_FLOAT_EQ (motion.advance (at (12.0), 0.1 * beatSeconds).envelope, 1.0f) << "the next starts up";
+	EXPECT_LT (motion.advance (at (12.1), 0.0).envelope, 1.0f + 1e-6f);
+}
+
+// A joining shot whose next one never comes (a seek, EVENTS off) does not cut the 3D off at its end: it goes home as a
+// stopped pad does, over a beat.
+TEST (MotionLite, AJoiningShotWithoutItsNextFadesHomeOverABeat)
+{
+	auto motion = makeMotion();
+	motion.startEvent (Shape::orbit, false, 1.0, 1, NoteValue::eightBars, {}, true);
+	motion.advance (at (8.0), 4.0 * beatSeconds);   // to its end
+	const auto atEnd = motion.advance (at (12.0), 0.5 * beatSeconds);
+	EXPECT_NEAR (atEnd.envelope, 1.0f, 1e-3f) << "no cut at the end";
+	const auto half = motion.advance (at (12.5), 0.5 * beatSeconds);
+	EXPECT_NEAR (half.envelope, 0.5f, 1e-3f);
+	motion.advance (at (13.0), 0.1 * beatSeconds);
+	EXPECT_FLOAT_EQ (motion.advance (at (13.1), 0.0).envelope, 0.0f);
+}
