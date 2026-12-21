@@ -107,6 +107,14 @@ namespace motionlite
 			return homeAzimuth + crossStartClearance + span * unit (seed, crossStartStream);
 		}
 
+		// A hop of `cycle` (in beats) starts in [from, to): its count at `to` (a hair before) is past its count at `from`,
+		// or one starts exactly at `from`.
+		bool hopStartsIn (double from, double to, a3t::Beats cycle)
+		{
+			const auto hopsBy = [cycle] (double t) { return std::floor (t * cycle.den / cycle.num + 1e-9); };
+			return hopsBy (to - 1e-6) > hopsBy (from - 1e-6);
+		}
+
 		// Reversed runs the cycle backwards from the start: there, right of it, left of it, opposite.
 		float crossAzimuth (std::uint64_t hop, std::uint64_t seed, bool reversed, float homeAzimuth)
 		{
@@ -140,10 +148,12 @@ namespace motionlite
 		// CROSS and SCAT hop once per note value: hop n is the n-th beat's hit at a quarter. The rational is used as it
 		// is, and a hair added, so a hop lands on its own triplet or dotted boundary rather than a rounding short of it.
 		const auto hop = static_cast<std::uint64_t> (std::floor (t * cycle.den / cycle.num + 1e-9));
-		// The last beat goes home -- unless it is the only one (a quarter bar): then
-		// CROSS and SCAT hop as their speed says (at a quarter and slower they hold the
-		// first hit) and the envelope takes the 3D back.
-		const bool lastBeat = lengthBeats > 1.0 && static_cast<double> (beat) >= lengthBeats - 1.0;
+		// The last beat goes home where a new hit would start in it -- unless it is the only one (a quarter bar): then
+		// CROSS and SCAT hop as their speed says (at a quarter and slower they hold the first hit) and the envelope
+		// takes the 3D back. A hit held into the last beat (1/2 and slower) holds to the end, the envelope taking it
+		// back: going home there cut a held place short (2026-12-21).
+		const bool lastBeat = lengthBeats > 1.0 && static_cast<double> (beat) >= lengthBeats - 1.0
+			&& hopStartsIn (lengthBeats - 1.0, lengthBeats, cycle);
 		auto pose = home;
 
 		switch (shape)
