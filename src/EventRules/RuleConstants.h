@@ -100,4 +100,10 @@ namespace eventrules
 	constexpr double runPhraseFloorAttacks = 0.5;        // (the usual counted as at least this: a held line has none)
 	constexpr double runOrbitBars = 0.5;                 // the run's ORBIT: half a bar...
 	constexpr a3t::NoteValue runOrbitLap = a3t::NoteValue::oneBar;   // ...at a lap a bar: half a lap, to the far side
+
+	// v5 directions (2026-12-21, Directions.h): seeds are re-picked until the places follow the music.
+	constexpr double hitClearanceDegrees = 45.0;         // a tops shot's first hit lies this far from home and from the last hit before it
+	constexpr double hitChainGapBeats = 4.0;             // tops shots this close follow each other: a chain
+	constexpr int phraseSectors = 4;                     // front, one side, back, the other side
+	constexpr int reseedTries = 64;                      // seeds tried before the best one is taken
 }
