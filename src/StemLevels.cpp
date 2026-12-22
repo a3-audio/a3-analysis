@@ -340,7 +340,7 @@ namespace stemlevels
 	}
 
 	Levels levelsFor (const StemSet& set, juce::AudioFormatManager& formats, bool write,
-					  const std::function<bool()>& shouldAbort)
+					  const std::function<bool()>& shouldAbort, const A3mkvWriter& a3mkvWriter)
 	{
 		Levels levels;
 		if (set.numLoaded() == 0)
@@ -348,9 +348,7 @@ namespace stemlevels
 			levels.error = "the set has no stem";
 			return levels;
 		}
-		const auto file = fileFor (set);
-		const auto key = keyFor (set);
-		if (auto stored = read (file, key))
+		if (auto stored = read (set))
 		{
 			levels.windows = std::move (stored);
 			return levels;
@@ -383,10 +381,13 @@ namespace stemlevels
 			windows.bright[(size_t) slot] = std::move (measured->bright);
 		}
 
-		if (write && ! stemlevels::write (file, key, windows))
+		// An .a3mkv without a writer is measured and not stored: never a file beside it.
+		if (write && (! set.a3mkv || a3mkvWriter))
 		{
-			levels.error = "cannot write " + file.getFullPathName();
-			return levels;
+			levels.error = stemlevels::write (set, windows, a3mkvWriter);
+			// A loose set that cannot keep its file is a failure, as before; an .a3mkv keeps its windows, said why.
+			if (levels.error.isNotEmpty() && ! set.a3mkv)
+				return levels;
 		}
 		levels.windows = std::move (windows);
 		levels.decoded = true;

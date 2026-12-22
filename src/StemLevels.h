@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "EventRules/BarsFromWindows.h"
+#include "StemLevelsFile.h"
 #include "StemSet.h"
 
 // The four stems' loudness over time, as StemDeck's stem_analysis.py has ffmpeg measure it, without
@@ -69,8 +70,10 @@ namespace stemlevels
 	std::optional<StemWindows> measure (juce::AudioFormatReader&,
 										const std::function<bool()>& shouldAbort = [] { return false; });
 
-	// stem_analysis.analyse: the windows from the set's cache file if it holds this set's key, else
-	// measured slot by slot (an empty slot is empty windows) and, with `write`, stored there.
+	// stem_analysis.analyse: the windows from the set's cache (read (StemSet)) if it holds this set's key, else
+	// measured slot by slot (an empty slot is empty windows) and, with `write`, stored there (write (StemSet)): an
+	// .a3mkv through `a3mkvWriter` into the file, and without one not at all (never a file beside it). A failed write
+	// into an .a3mkv still gives the windows, with `error` saying why they were not stored.
 	struct Levels
 	{
 		std::optional<eventrules::Windows> windows;   // none: `error` says why
@@ -78,5 +81,6 @@ namespace stemlevels
 		juce::String error;
 	};
 	Levels levelsFor (const StemSet&, juce::AudioFormatManager&, bool write,
-					  const std::function<bool()>& shouldAbort = [] { return false; });
+					  const std::function<bool()>& shouldAbort = [] { return false; },
+					  const A3mkvWriter& a3mkvWriter = {});
 }

@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "StemLevelsFile.h"
 
+#include "Sha256.h"
 #include "StemEventsFile.h"
 #include "TempoAnalysis.h"
+
+#include <a3t/Attachments.h>
+#include <a3t/Reader.h>
 
 #include <climits>
 #include <cstdio>
@@ -108,15 +112,22 @@ namespace stemlevels
 
 	juce::String keyFor (const StemSet& set)
 	{
-		return AnalysisCache::keyFor (set);
+		if (! set.a3mkv)
+			return AnalysisCache::keyFor (set);
+		const auto identity = a3t::audioIdentity (set.firstFile());
+		if (! identity)
+			return {};
+		const auto tracks = set.a3mkvOriginal ? "original" : "stems";
+		const auto digest = digest::sha256 (("levels-key 1|" + juce::String (tracks) + "|" + *identity).toStdString());
+		return "a3mkv-" + juce::String::toHexString (digest.data(), 8, 0);
 	}
 
-	std::optional<eventrules::Windows> read (const juce::File& file, const juce::String& key)
+	std::optional<eventrules::Windows> parse (const juce::String& document, const juce::String& key)
 	{
-		if (! file.existsAsFile())
+		if (key.isEmpty())
 			return std::nullopt;
 		juce::var root;
-		if (juce::JSON::parse (file.loadFileAsString(), root).failed() || ! root.isObject())
+		if (juce::JSON::parse (document, root).failed() || ! root.isObject())
 			return std::nullopt;
 
 		const auto& version = root["version"];
@@ -148,6 +159,21 @@ namespace stemlevels
 		return windows;
 	}
 
+	std::optional<eventrules::Windows> read (const juce::File& file, const juce::String& key)
+	{
+		if (! file.existsAsFile())
+			return std::nullopt;
+		return parse (file.loadFileAsString(), key);
+	}
+
+	std::optional<eventrules::Windows> read (const StemSet& set)
+	{
+		if (! set.a3mkv)
+			return read (fileFor (set), keyFor (set));
+		const auto document = a3t::readLevels (set.firstFile());
+		return document ? parse (*document, keyFor (set)) : std::nullopt;
+	}
+
 	std::string documentFor (const juce::String& key, const eventrules::Windows& windows)
 	{
 		std::string out = "{\"version\":" + std::to_string (fileVersion) + ",\"key\":" + jsonString (key)
@@ -171,5 +197,18 @@ namespace stemlevels
 		juce::TemporaryFile temporary (file);
 		return temporary.getFile().replaceWithData (text.data(), text.size())
 			&& temporary.overwriteTargetFileWithTemporary();
+	}
+
+	juce::String write (const StemSet& set, const eventrules::Windows& windows, const A3mkvWriter& a3mkvWriter)
+	{
+		const auto key = keyFor (set);
+		if (! set.a3mkv)
+			return write (fileFor (set), key, windows) ? juce::String() : "cannot write " + fileFor (set).getFullPathName();
+		const auto name = set.firstFile().getFileName();
+		if (! a3mkvWriter)
+			return "the levels of " + name + " go into the file, and nothing here writes it";
+		if (key.isEmpty())
+			return "cannot store the levels in " + name + ": its audio does not read";
+		return a3mkvWriter (set.firstFile(), documentFor (key, windows));
 	}
 }
