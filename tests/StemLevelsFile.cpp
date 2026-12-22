@@ -9,6 +9,8 @@
 
 #include "EventRulesGolden.h"
 #include "StemLevelsFile.h"
+
+#include <a3t/Cache.h>
 #include "StemSet.h"
 
 // a3-stemdeck/tools/tests/test_stem_analysis.py, class TheCacheFile (same names, CamelCase), then the
@@ -147,12 +149,27 @@ TEST_F (TheCacheFile, TheCppNamesItselfAsTheSource)
 	EXPECT_EQ (juce::var ("a3-analysis"), juce::JSON::parse (path)["source"]);
 }
 
-TEST_F (TheCacheFile, ItSitsBesideTheEventsFileWithItsName)
+TEST_F (TheCacheFile, ALooseSetsFileLiesInTheCacheNeverBesideItsStems)
+{
+	const auto stem = temp.dir.getChildFile ("A - 1 - low.flac");
+	EXPECT_EQ (a3t::levelsCacheFor (stem), stemlevels::fileFor (stem));
+	EXPECT_FALSE (stemlevels::fileFor (stem).isAChildOf (temp.dir));
+}
+
+TEST_F (TheCacheFile, TheNameAnEarlierRunUsedBesideASetIsOnlyForTheFold)
 {
 	EXPECT_EQ (temp.dir.getChildFile ("A - 1 - low.a3analysis.json"),
-			   stemlevels::fileFor (temp.dir.getChildFile ("A - 1 - low.flac")));
+			   stemlevels::besideFileFor (temp.dir.getChildFile ("A - 1 - low.flac")));
 	EXPECT_EQ (temp.dir.getChildFile ("Track.a3analysis.json"),
-			   stemlevels::fileFor (temp.dir.getChildFile ("Track.a3mkv")));
+			   stemlevels::besideFileFor (temp.dir.getChildFile ("Track.a3mkv")));
+}
+
+TEST_F (TheCacheFile, AWriteMakesTheCacheFolder)
+{
+	const auto stem = temp.dir.getChildFile ("A - 1 - low.flac");
+	a3t::levelsCacheFor (stem).getParentDirectory().deleteRecursively();   // in the run's own cache folder
+	ASSERT_TRUE (stemlevels::write (stemlevels::fileFor (stem), "k1", windows));
+	EXPECT_TRUE (stemlevels::read (stemlevels::fileFor (stem), "k1").has_value());
 }
 
 TEST (StemLevelsFileGolden, TheConstantsAreThePythons)

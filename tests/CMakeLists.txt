@@ -3,6 +3,7 @@
 find_package(GTest REQUIRED)
 
 add_executable(a3-analysis-tests
+    ${A3_ANALYSIS_MKV_FORMAT_DIR}/a3t/tests/TestCacheDir.cpp   # A3_CACHE_DIR: a folder of the run, never ~/.cache
     A3mkvInfo.cpp
     A3mkvStemReader.cpp
     A3tAdapter.cpp
@@ -115,7 +116,7 @@ target_link_libraries(a3-analysis-compare-prepared PRIVATE a3-analysis)
 
 # Its own runner: it replaces the global operator new to count allocations, which must not reach
 # the shared runner above.
-add_executable(a3-analysis-alloc-tests EventPublisherAllocations.cpp)
+add_executable(a3-analysis-alloc-tests EventPublisherAllocations.cpp ${A3_ANALYSIS_MKV_FORMAT_DIR}/a3t/tests/TestCacheDir.cpp)
 target_include_directories(a3-analysis-alloc-tests PRIVATE ${A3_ANALYSIS_MKV_FORMAT_DIR}/a3t/tests)   # TestAudio.h
 target_link_libraries(a3-analysis-alloc-tests PRIVATE a3-analysis GTest::gtest GTest::gtest_main
     a3t)   # the full library: the TrackEvents fixture is written with it
@@ -127,7 +128,7 @@ gtest_discover_tests(a3-analysis-alloc-tests)
 # set up once in its main. test.sh points DISPLAY at the build host's Xvfb (:2) when none is set;
 # the tests are listed when ctest runs, under that display.
 if(A3_ANALYSIS_GUI)
-    add_executable(a3-analysis-ui-tests ui/UiTestMain.cpp ui/EventPanel.cpp)
+    add_executable(a3-analysis-ui-tests ui/UiTestMain.cpp ui/EventPanel.cpp ${A3_ANALYSIS_MKV_FORMAT_DIR}/a3t/tests/TestCacheDir.cpp)
     target_include_directories(a3-analysis-ui-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
     target_link_libraries(a3-analysis-ui-tests PRIVATE a3-analysis-ui GTest::gtest)
     add_dependencies(a3-analysis-ui-tests a3-analysis-gtest-stamp)

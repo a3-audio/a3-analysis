@@ -593,7 +593,8 @@ namespace
 	struct EndToEndSet : Library
 	{
 		juce::File events() const { return folderOf ("Artist/Album").getChildFile ("Song - 1 - low.a3events.json"); }
-		juce::File analysis() const { return folderOf ("Artist/Album").getChildFile ("Song - 1 - low.a3analysis.json"); }
+		juce::File analysis() const { return stemlevels::fileFor (folderOf ("Artist/Album").getChildFile ("Song - 1 - low.wav")); }
+		juce::File besideAnalysis() const { return folderOf ("Artist/Album").getChildFile ("Song - 1 - low.a3analysis.json"); }
 
 		void make (const std::array<std::vector<Pcm>, 4>& stems)
 		{
@@ -661,6 +662,7 @@ TEST (EndToEnd, test_the_events_land_where_the_content_says)
 	EXPECT_FALSE (onTheFloor);
 	EXPECT_FALSE (onTheReturn);   // nothing on the one of the return
 	EXPECT_TRUE (lib.analysis().exists());
+	EXPECT_FALSE (lib.besideAnalysis().exists()) << "the levels lie in the cache, not in the library";
 }
 
 TEST (EndToEnd, test_a_dry_run_decodes_but_writes_nothing)

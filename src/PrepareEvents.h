@@ -21,7 +21,7 @@
 #include "TempoAnalysis.h"
 
 // StemDeck's prepare_events.prepare_library_set in C++: one set's prepared events, from its stems' levels
-// (StemLevels.h, through the set's .a3analysis.json), laid on its grid (barsFromWindows) and run through a
+// (StemLevels.h, through the levels cache outside the library), laid on its grid (barsFromWindows) and run through a
 // rule set (eventrules::prepareShots), written to its .a3events.json through stemevents::save.
 //
 // The file is the DJ's before it is ours:

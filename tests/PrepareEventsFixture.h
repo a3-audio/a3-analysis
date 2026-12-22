@@ -104,7 +104,16 @@ namespace preparefixture
 			return folderOf (folder).getChildFile (name + " - 1 - drums.a3events.json");
 		}
 
+		// The set's levels: in the cache (stemlevels::fileFor), its folder made so a test can put a file there.
 		juce::File analysisFile (const juce::String& name, const juce::String& folder = "Artist/Album") const
+		{
+			const auto file = stemlevels::fileFor (folderOf (folder).getChildFile (name + " - 1 - drums.wav"));
+			file.getParentDirectory().createDirectory();
+			return file;
+		}
+
+		// The old place beside the set: nothing may lie there now.
+		juce::File besideAnalysisFile (const juce::String& name, const juce::String& folder = "Artist/Album") const
 		{
 			return folderOf (folder).getChildFile (name + " - 1 - drums.a3analysis.json");
 		}

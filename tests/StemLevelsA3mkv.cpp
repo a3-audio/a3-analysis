@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Raphael Eismann
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The levels cache of an .a3mkv: inside the file (its levels.json attachment), keyed by the file's own audio, never
-// a file beside it. A loose set keeps <name>.a3analysis.json beside its stems (StemLevels.cpp, StemLevelsFile.cpp).
+// a file beside it. A loose set keeps its levels in the cache (a3t::levelsCacheFor), never beside its stems.
 #include <gtest/gtest.h>
 
+#include <a3t/Cache.h>
 #include <a3t/Reader.h>
 #include <a3t/Writer.h>
 
@@ -117,7 +118,7 @@ TEST_F (A3mkvLevels, WhatIsWrittenGoesIntoTheFileAndReadsBack)
 	const auto stored = a3t::readLevels (file);
 	ASSERT_TRUE (stored.has_value());
 	EXPECT_TRUE (stored->contains (stemlevels::keyFor (set)));
-	EXPECT_FALSE (stemlevels::fileFor (set).exists()) << "no file beside an .a3mkv";
+	EXPECT_FALSE (stemlevels::besideFileFor (set.firstFile()).exists()) << "no file beside an .a3mkv";
 }
 
 TEST_F (A3mkvLevels, WithoutAWriterAnA3mkvIsNotWrittenAndNothingLiesBesideIt)
@@ -125,6 +126,7 @@ TEST_F (A3mkvLevels, WithoutAWriterAnA3mkvIsNotWrittenAndNothingLiesBesideIt)
 	const auto error = stemlevels::write (set, someWindows(), {});
 	EXPECT_TRUE (error.isNotEmpty());
 	EXPECT_FALSE (a3t::readLevels (file).has_value());
+	EXPECT_FALSE (stemlevels::besideFileFor (set.firstFile()).exists());
 	EXPECT_FALSE (stemlevels::fileFor (set).exists());
 }
 
@@ -135,6 +137,7 @@ TEST_F (A3mkvLevels, LevelsForMeasuresOnceStoresInTheFileAndThenReadsIt)
 	EXPECT_TRUE (first.decoded);
 	EXPECT_EQ (writes, 1);
 	EXPECT_TRUE (a3t::readLevels (file).has_value());
+	EXPECT_FALSE (stemlevels::besideFileFor (set.firstFile()).exists());
 	EXPECT_FALSE (stemlevels::fileFor (set).exists());
 
 	const auto again = stemlevels::levelsFor (set, formats, true, [] { return false; }, writer());
@@ -150,6 +153,7 @@ TEST_F (A3mkvLevels, LevelsForWithoutAWriterMeasuresAndLeavesNoFileBeside)
 	ASSERT_TRUE (levels.windows.has_value()) << levels.error;
 	EXPECT_TRUE (levels.decoded);
 	EXPECT_TRUE (levels.error.isEmpty());
+	EXPECT_FALSE (stemlevels::besideFileFor (set.firstFile()).exists());
 	EXPECT_FALSE (stemlevels::fileFor (set).exists());
 	EXPECT_FALSE (a3t::readLevels (file).has_value());
 }
@@ -181,11 +185,12 @@ TEST_F (A3mkvLevels, LevelsOfAnotherKeyAreIgnoredAndMeasuredAnew)
 TEST_F (A3mkvLevels, AFileBesideAnA3mkvIsNotItsCache)
 {
 	// What an earlier run left beside it, under the key of the day: a3tunes fold takes it in, a run does not read it.
-	ASSERT_TRUE (stemlevels::write (stemlevels::fileFor (set), AnalysisCache::keyFor (set), someWindows()));
+	const auto beside = stemlevels::besideFileFor (set.firstFile());
+	ASSERT_TRUE (stemlevels::write (beside, AnalysisCache::keyFor (set), someWindows()));
 	const auto levels = stemlevels::levelsFor (set, formats, true);
 	ASSERT_TRUE (levels.windows.has_value());
 	EXPECT_TRUE (levels.decoded);
-	EXPECT_TRUE (stemlevels::read (stemlevels::fileFor (set), AnalysisCache::keyFor (set)).has_value()) << "left as it was";
+	EXPECT_TRUE (stemlevels::read (beside, AnalysisCache::keyFor (set)).has_value()) << "left as it was";
 }
 
 TEST_F (A3mkvLevels, ADocumentParsesAsTheFileDoes)
@@ -209,7 +214,7 @@ TEST_F (A3mkvLevels, PreparingAnA3mkvStoresItsMeasuredLevelsThroughTheOptionsWri
 	EXPECT_EQ (without.verdict, prepareevents::Verdict::ready) << without.message;
 	EXPECT_TRUE (without.levelsDecoded);
 	EXPECT_FALSE (a3t::readLevels (file).has_value());
-	EXPECT_FALSE (stemlevels::fileFor (set).exists()) << "never a file beside an .a3mkv";
+	EXPECT_FALSE (stemlevels::besideFileFor (set.firstFile()).exists()) << "never a file beside an .a3mkv";
 
 	options.dryRun = true;
 	options.storeA3mkvLevels = writer();
@@ -221,6 +226,7 @@ TEST_F (A3mkvLevels, PreparingAnA3mkvStoresItsMeasuredLevelsThroughTheOptionsWri
 	EXPECT_EQ (stored.verdict, prepareevents::Verdict::ready) << stored.message;
 	EXPECT_EQ (writes, 1);
 	EXPECT_TRUE (stemlevels::read (set).has_value());
+	EXPECT_FALSE (stemlevels::besideFileFor (set.firstFile()).exists());
 	EXPECT_FALSE (stemlevels::fileFor (set).exists());
 	EXPECT_FALSE (prepareevents::prepareShots (set, BeatGrid { 120.0, 0.0 }, "Track", {}, options, formats).levelsDecoded);
 	EXPECT_EQ (writes, 1);
@@ -228,15 +234,19 @@ TEST_F (A3mkvLevels, PreparingAnA3mkvStoresItsMeasuredLevelsThroughTheOptionsWri
 
 // ---- a loose set, as before ----
 
-TEST_F (A3mkvLevels, ALooseSetStillKeepsItsFileBesideItsStems)
+TEST_F (A3mkvLevels, ALooseSetKeepsItsLevelsInTheCacheAndNothingBesideItsStems)
 {
+	const auto folder = temp.dir.getChildFile ("loose");
+	ASSERT_TRUE (folder.createDirectory());
 	StemSet loose;
 	for (int slot = 0; slot < 4; ++slot)
-		loose.files[(size_t) slot] = writeTestWav (temp.dir, "S - " + juce::String (slot + 1) + " - x.wav", 44100, 2, 16, 44100, 250.0);
+		loose.files[(size_t) slot] = writeTestWav (folder, "S - " + juce::String (slot + 1) + " - x.wav", 44100, 2, 16, 44100, 250.0);
 	EXPECT_EQ (stemlevels::keyFor (loose), AnalysisCache::keyFor (loose));
 	EXPECT_TRUE (stemlevels::write (loose, someWindows(), writer()).isEmpty());
 	EXPECT_EQ (writes, 0);
 	EXPECT_TRUE (stemlevels::fileFor (loose).existsAsFile());
+	EXPECT_EQ (a3t::levelsCacheFor (loose.firstFile()), stemlevels::fileFor (loose));
+	EXPECT_EQ (folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories), 4) << "the stems, and nothing else";
 	ASSERT_TRUE (stemlevels::read (loose).has_value());
 	EXPECT_EQ (stemlevels::read (loose)->level, someWindows().level);
 }

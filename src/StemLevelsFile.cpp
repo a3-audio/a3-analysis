@@ -7,6 +7,7 @@
 #include "TempoAnalysis.h"
 
 #include <a3t/Attachments.h>
+#include <a3t/Cache.h>
 #include <a3t/Reader.h>
 
 #include <climits>
@@ -101,6 +102,11 @@ namespace stemlevels
 
 	juce::File fileFor (const juce::File& firstStemFile)
 	{
+		return a3t::levelsCacheFor (firstStemFile);
+	}
+
+	juce::File besideFileFor (const juce::File& firstStemFile)
+	{
 		const auto events = stemevents::fileFor (firstStemFile);
 		return events.getSiblingFile (events.getFileName().dropLastCharacters ((int) std::strlen (eventsSuffix)) + fileSuffix);
 	}
@@ -194,6 +200,8 @@ namespace stemlevels
 	bool write (const juce::File& file, const juce::String& key, const eventrules::Windows& windows)
 	{
 		const auto text = documentFor (key, windows);
+		if (! file.getParentDirectory().createDirectory())
+			return false;
 		juce::TemporaryFile temporary (file);
 		return temporary.getFile().replaceWithData (text.data(), text.size())
 			&& temporary.overwriteTargetFileWithTemporary();

@@ -183,7 +183,7 @@ int main (int argc, char** argv)
 
 	const auto loose = onlySet (dir.getChildFile ("loose"), formats);
 	const auto mkv = onlySet (dir.getChildFile ("a3mkv"), formats);
-	const auto python = stemlevels::read (stemlevels::fileFor (loose), stemlevels::keyFor (loose));
+	const auto python = stemlevels::read (stemlevels::besideFileFor (loose.firstFile()), stemlevels::keyFor (loose));
 	if (! python)
 	{
 		std::cerr << "no Python analysis under the loose set's key\n";

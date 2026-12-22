@@ -336,6 +336,7 @@ TEST_F (Decoding, AnalyseDecodesOnceAndThenReadsTheCache)
 	ASSERT_TRUE (first.windows.has_value()) << first.error;
 	EXPECT_TRUE (first.decoded);
 	EXPECT_TRUE (stemlevels::fileFor (set).existsAsFile());
+	EXPECT_EQ (temp.dir.getNumberOfChildFiles (juce::File::findFilesAndDirectories), 4) << "the stems, nothing beside them";
 	const auto again = stemlevels::levelsFor (set, formats, true);
 	ASSERT_TRUE (again.windows.has_value());
 	EXPECT_FALSE (again.decoded);
