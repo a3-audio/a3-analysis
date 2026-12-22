@@ -4,13 +4,17 @@
 
 #include "A3mkvFixture.h"
 #include "A3mkvStemReader.h"
+#include "StemLevels.h"
 #include "StemReader.h"
 #include "StemSet.h"
 
 #include <a3t/Audio.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 #include <vector>
@@ -211,7 +215,7 @@ TEST_F (A3mkvStemReaderTest, NonPositiveCountsAndTheLowestStartAreSafe)
 	EXPECT_EQ (readAll (*reader, 0, 100), direct (1, 0, 100)) << "and it still reads";
 }
 
-// A file may claim more than it holds (lengthInSamples is the decoder's claim).
+// A reader may claim more than its decoder holds (a length set past the real end, below).
 // Where the decoder runs dry before the asked range is complete the read says
 // false, so a growing decoder stops instead of filling up to its cap with zeros.
 TEST_F (A3mkvStemReaderTest, ReadFalseWhereTheDecoderRunsDryBeforeTheClaimedEnd)
@@ -284,4 +288,91 @@ TEST_F (A3mkvStemReaderTest, AnOriginalSetHasNothingElse)
 	set.files.fill (file);   // even a set that names the file in every slot plays only the Original
 	for (int slot = 1; slot < StemSet::numStems; ++slot)
 		EXPECT_EQ (std::unique_ptr<juce::AudioFormatReader> (createStemReader (set, slot, formats)), nullptr) << "slot " << slot;
+}
+
+// Matroska states the segment's duration in whole milliseconds, and a file whose Original was copied
+// from another Matroska file (a3t::addStems) can state one that lies past its last frame: a3t's
+// TrackDecoder then claims a few frames more than it decodes. The reader's length is the real one.
+namespace
+{
+// Rewrites the Segment Info Duration (ID 0x4489, an 8-byte big-endian float in milliseconds).
+void patchDurationMilliseconds (const juce::File& file, double milliseconds)
+{
+	juce::MemoryBlock bytes;
+	file.loadFileAsData (bytes);
+	const std::string content (static_cast<const char*> (bytes.getData()), bytes.getSize());
+	const auto at = content.find (std::string ("\x44\x89\x88", 3));
+	if (at == std::string::npos)
+		throw std::runtime_error ("no Duration element in " + file.getFileName().toStdString());
+	std::uint64_t bits = 0;
+	std::memcpy (&bits, &milliseconds, sizeof (bits));
+	for (int i = 0; i < 8; ++i)
+		static_cast<char*> (bytes.getData())[at + 3 + (size_t) i] = (char) ((bits >> (8 * (7 - i))) & 0xff);
+	file.replaceWithData (bytes.getData(), bytes.getSize());
+}
+
+// A set of `frames` frames whose container claims `extra` frames more.
+juce::File makeOverclaimingA3mkv (TempDir& temp, juce::int64 frames, juce::int64 extra)
+{
+	const auto file = makeA3mkv (temp, "overclaiming.a3mkv", {}, ((double) frames + 0.5) / rate);
+	patchDurationMilliseconds (file, (double) (frames + extra) * 1000.0 / rate);
+	return file;
+}
+
+stemlevels::Levels levelsOf (const juce::File& file)
+{
+	StemSet set;
+	set.a3mkv = true;
+	set.files.fill (file);
+	juce::AudioFormatManager formats;
+	formats.registerBasicFormats();
+	return stemlevels::levelsFor (set, formats, false);
+}
+}
+
+// The maintainer's 28 sets: the container's millisecond rounds up to 2000 ms, 15 frames past the end.
+TEST (A3mkvStemReaderLength, AContainerDurationRoundedPastTheEndStillMeasures)
+{
+	TempDir temp;
+	constexpr juce::int64 frames = 88185;   // 1999.66 ms
+	const auto file = makeOverclaimingA3mkv (temp, frames, 15);
+	ASSERT_EQ (a3t::TrackDecoder::open (file, 1)->lengthFrames(), frames + 15) << "the fixture overclaims";
+
+	for (int slot = 0; slot < StemSet::numStems; ++slot)
+	{
+		auto reader = A3mkvStemReader::open (file, slot);
+		ASSERT_NE (reader, nullptr);
+		EXPECT_EQ (reader->lengthInSamples, frames) << "slot " << slot;
+		EXPECT_TRUE (stemlevels::measure (*reader).has_value()) << "slot " << slot;
+	}
+	const auto original = A3mkvStemReader::openTrack (file, 0);
+	ASSERT_NE (original, nullptr);
+	EXPECT_EQ (original->lengthInSamples, frames);
+	const auto levels = levelsOf (file);
+	EXPECT_TRUE (levels.windows.has_value()) << levels.error;
+}
+
+// A container that claims 90 ms more than a3t.json and the audio (one set of the maintainer's,
+// 203.490 s against 203.400 s): a3t.json disagrees with it, so the frames are counted.
+TEST (A3mkvStemReaderLength, AContainerFarPastTheEndIsCountedNotTrusted)
+{
+	TempDir temp;
+	constexpr juce::int64 frames = 88185;
+	const auto file = makeOverclaimingA3mkv (temp, frames, 3950);
+	ASSERT_EQ (a3t::TrackDecoder::open (file, 1)->lengthFrames(), frames + 3950) << "the fixture overclaims";
+
+	auto reader = A3mkvStemReader::open (file, 0);
+	ASSERT_NE (reader, nullptr);
+	EXPECT_EQ (reader->lengthInSamples, frames);
+	const auto levels = levelsOf (file);
+	EXPECT_TRUE (levels.windows.has_value()) << levels.error;
+}
+
+// A reader whose audio really ends early (here: a length set 5000 frames past it) is no set to measure.
+TEST_F (A3mkvStemReaderTest, ARealShortfallStillMeasuresNothing)
+{
+	auto reader = A3mkvStemReader::open (file, 0);
+	ASSERT_NE (reader, nullptr);
+	reader->lengthInSamples += 5000;
+	EXPECT_FALSE (stemlevels::measure (*reader).has_value());
 }
