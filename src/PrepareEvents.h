@@ -16,6 +16,7 @@
 #include "EventRules/Rules.h"
 #include "LibraryGrids.h"
 #include "StemEvents.h"
+#include "StemLevelsFile.h"
 #include "StemSet.h"
 #include "TempoAnalysis.h"
 
@@ -31,8 +32,8 @@
 //     of one on its stem; with the hand events at most 512 in all;
 //   - a replace that leaves no event deletes the file (stemevents::save; the Python writes an empty
 //     list instead).
-// The levels are read from the cache file when it holds this set's key, else measured and stored
-// there (not in a dry run). Off the message thread: measuring takes a few seconds a set.
+// The levels are read from the set's cache when it holds this set's key, else measured and stored
+// there (not in a dry run; an .a3mkv's only through Options::storeA3mkvLevels). Off the message thread: measuring takes a few seconds a set.
 namespace prepareevents
 {
 	struct Options
@@ -41,6 +42,9 @@ namespace prepareevents
 		bool replace = false;                                    // --replace
 		bool dryRun = false;                                     // --dry-run: writes nothing, not even the levels
 		bool storeLevels = true;                                 // measured levels go into the cache file
+		// An .a3mkv's cache is the file itself: measured levels go into it through this writer (A³ Tunes' own,
+		// stemlevels::A3mkvWriter), and without one they are not stored at all, never beside the file.
+		stemlevels::A3mkvWriter storeA3mkvLevels;
 	};
 
 	// The steps of a preparation, in this order, each announced as it starts. levels and bars only for

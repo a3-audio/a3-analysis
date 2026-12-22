@@ -8,6 +8,7 @@
 #include <a3t/Writer.h>
 
 #include "A3mkvFixture.h"
+#include "PrepareEvents.h"
 #include "StemLevels.h"
 #include "StemLevelsFile.h"
 #include "TempoAnalysis.h"
@@ -196,6 +197,33 @@ TEST_F (A3mkvLevels, ADocumentParsesAsTheFileDoes)
 	EXPECT_EQ (parsed->level, windows.level);
 	EXPECT_FALSE (stemlevels::parse (juce::String::fromUTF8 (text.data(), (int) text.size()), "other").has_value());
 	EXPECT_FALSE (stemlevels::parse ("{}", "k").has_value());
+}
+
+// ---- the preparation ----
+
+TEST_F (A3mkvLevels, PreparingAnA3mkvStoresItsMeasuredLevelsThroughTheOptionsWriterOnly)
+{
+	prepareevents::Options options;
+	options.rules = eventrules::RuleSet::v3;
+	const auto without = prepareevents::prepareShots (set, BeatGrid { 120.0, 0.0 }, "Track", {}, options, formats);
+	EXPECT_EQ (without.verdict, prepareevents::Verdict::ready) << without.message;
+	EXPECT_TRUE (without.levelsDecoded);
+	EXPECT_FALSE (a3t::readLevels (file).has_value());
+	EXPECT_FALSE (stemlevels::fileFor (set).exists()) << "never a file beside an .a3mkv";
+
+	options.dryRun = true;
+	options.storeA3mkvLevels = writer();
+	prepareevents::prepareShots (set, BeatGrid { 120.0, 0.0 }, "Track", {}, options, formats);
+	EXPECT_EQ (writes, 0) << "a dry run stores nothing";
+
+	options.dryRun = false;
+	const auto stored = prepareevents::prepareShots (set, BeatGrid { 120.0, 0.0 }, "Track", {}, options, formats);
+	EXPECT_EQ (stored.verdict, prepareevents::Verdict::ready) << stored.message;
+	EXPECT_EQ (writes, 1);
+	EXPECT_TRUE (stemlevels::read (set).has_value());
+	EXPECT_FALSE (stemlevels::fileFor (set).exists());
+	EXPECT_FALSE (prepareevents::prepareShots (set, BeatGrid { 120.0, 0.0 }, "Track", {}, options, formats).levelsDecoded);
+	EXPECT_EQ (writes, 1);
 }
 
 // ---- a loose set, as before ----

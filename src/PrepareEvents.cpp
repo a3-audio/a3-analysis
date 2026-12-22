@@ -81,7 +81,8 @@ namespace prepareevents
 			{
 				announce (progress, Stage::levels);
 				const auto levels = stemlevels::levelsFor (set, formats, options.storeLevels && ! options.dryRun,
-														   [&progress] { return aborted (progress); });
+														   [&progress] { return aborted (progress); },
+														   options.storeA3mkvLevels);
 				if (aborted (progress))
 				{
 					settleAborted (result, set);
