@@ -2,7 +2,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "A3mkvStemReader.h"
 
+#include <a3t/Reader.h>
+
 #include <algorithm>
+
+namespace
+{
+// The decoder's length is the container's duration, which Matroska states in whole milliseconds: it may lie a
+// fraction of one past the last frame (a file whose Original was copied from another Matroska file), and a read
+// up to it would then run dry and fail. a3t's layout is exact -- a3t.json's number where the container agrees
+// with it, else counted -- and every track of an .a3mkv is as long as the Original (a3t/Writer.h).
+juce::int64 exactLength (const juce::File& file, const a3t::TrackDecoder& decoder)
+{
+	const auto layout = a3t::openTrack (file).layout;
+	if (layout.lengthFrames > 0 && layout.sampleRate == decoder.sampleRate())
+		return layout.lengthFrames;
+	return decoder.lengthFrames();
+}
+}
 
 std::unique_ptr<A3mkvStemReader> A3mkvStemReader::open (const juce::File& file, int slot)
 {
@@ -22,7 +39,7 @@ std::unique_ptr<A3mkvStemReader> A3mkvStemReader::openTrack (const juce::File& f
 	std::unique_ptr<A3mkvStemReader> reader (new A3mkvStemReader (std::move (decoder)));
 	reader->sampleRate = reader->decoder->sampleRate();
 	reader->numChannels = (unsigned int) reader->decoder->channels();
-	reader->lengthInSamples = reader->decoder->lengthFrames();
+	reader->lengthInSamples = exactLength (file, *reader->decoder);
 	reader->bitsPerSample = 32;
 	reader->usesFloatingPointData = true;
 	return reader;
