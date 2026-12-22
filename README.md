@@ -98,7 +98,15 @@ JOBS=2 ./test.sh                                                                
 
 The tests are StemDeck's tests of these files. The editor widgets' tests (`a3-analysis-ui-tests`,
 from A³ Tunes) need an X display; `test.sh` sets `DISPLAY` to `:2` (the build host's Xvfb) when none
-is set.
+is set. Every runner sets `A3_CACHE_DIR` to a folder of its own run before the first test
+(`third_party/a3-mkv-format/a3t/tests/TestCacheDir.cpp`), so no test touches `~/.cache/a3`.
+
+## Nothing beside a set
+
+The music library holds the sets and nothing else. A loose set's levels (`StemLevelsFile.h`) lie in the cache folder
+of a3-mkv-format (`a3t/Cache.h`: `$A3_CACHE_DIR`, else `$XDG_CACHE_HOME/a3`, else `~/.cache/a3`), under
+`levels/<SHA-256 of the first stem's canonical path>.json`; an `.a3mkv` keeps them inside. A caller that locks a set
+with `FileLock` takes `a3t::lockPathFor(set)`, never a file beside the set.
 
 ## Licence
 
